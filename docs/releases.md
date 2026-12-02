@@ -28,15 +28,7 @@ cargo install --locked --path apps/okf-cli
 
 ## 下载与安装
 
-当前 workspace 包版本为 `v0.3.0`；该版本发行说明见 [release notes](release-notes-v0.3.0.txt)。未发布源码包含 OKF v0.3 兼容改动，正文数据库升为 v2，候选派生数据升为版本 3；发行包能力以对应发行说明为准。不承诺任意版本间数据库兼容；升级前请备份运行目录。正式发布状态以 GitHub Releases 为准。
-
-### 未发布：v0.3 规范兼容升级
-
-升级到包含此改动的构建后，对每个知识包执行 `okf sync <名称>`。写入入口原子迁移旧正文数据库结构，保留原文，然后按当前文件分类与消费规则重建该包索引和候选数据。直接用只读命令打开旧 v1 库会返回 `INDEX_VERSION`；新结构中尚未重建的旧候选数据也会要求同步。源目录暂时离线时，应先恢复访问再同步；请保留旧版可执行文件和数据库备份以便继续使用旧快照。
-
-新索引保留非概念 Markdown 的原文和存在信息，但不将其当作搜索候选或概念图节点。CLI 包版本不表示其支持的 OKF 规范版本；兼容规则见 [版本矩阵](cli-contract.md#版本兼容矩阵)。
-
-v2 快照还记录目录库存，以保证离线回退不会越过实际存在的目录。早期开发构建生成的 v2 快照没有该字段时，原文仍可读取；依赖旧版路径回退的图导航会提示 `INDEX_INVENTORY_MISSING`，重新 `sync` 后恢复。
+当前 workspace 包版本为 `v0.3.0`；该版本发行说明见 [变更记录](../CHANGELOG.md#030--2026-11-10)。未发布源码包含 OKF v0.3 兼容改动，正文数据库升为 v2，候选派生数据升为版本 3；发行包能力以对应发行说明为准。不承诺任意版本间数据库兼容；升级前请备份运行目录。正式发布状态以 GitHub Releases 为准。
 
 发行目标为 Windows x86_64 MSVC、Linux x86_64 GNU 和 macOS ARM64。Linux 要求 glibc 2.35 或更新版本；Windows 需要 VC/UCRT 运行库；macOS deployment target 为 14.0。实际验收环境为 Windows Server 2022、Ubuntu 22.04 和 macOS 15，最低系统版本尚未实机验证。
 
@@ -49,6 +41,14 @@ v2 快照还记录目录库存，以保证离线回退不会越过实际存在�
 先核对压缩包 SHA-256，再解压。Linux 可使用 `sha256sum -c FILE.zip.sha256`，macOS 可使用 `shasum -a 256 -c FILE.zip.sha256`。Windows 使用 `Get-FileHash FILE.zip -Algorithm SHA256`，与校验文件首列比较。将 `okf` 或 `okf.exe` 放入 PATH 中的目录；Unix 解压后必要时执行 `chmod +x okf`。
 
 执行 `okf --version` 与 `okf build-info --format json` 核对版本和平台。`manifest.json` 记录版本、构建提交、源码是否有未提交修改、tag 和每个打包文件的哈希。构建时没有 Git 时来源字段为 null；正式 tag 包要求来源已知、源码干净且提交匹配。
+
+## 未发布：v0.3 规范兼容升级
+
+升级到包含此改动的构建后，对每个知识包执行 `okf sync <名称>`。写入入口原子迁移旧正文数据库结构，保留原文，然后按当前文件分类与消费规则重建该包索引和候选数据。直接用只读命令打开旧 v1 库会返回 `INDEX_VERSION`；新结构中尚未重建的旧候选数据也会要求同步。源目录暂时离线时，应先恢复访问再同步；请保留旧版可执行文件和数据库备份以便继续使用旧快照。
+
+新索引保留非概念 Markdown 的原文和存在信息，但不将其当作搜索候选或概念图节点。CLI 包版本不表示其支持的 OKF 规范版本；兼容规则见 [版本矩阵](cli-contract.md#版本兼容矩阵)。
+
+v2 快照还记录目录库存，以保证离线回退不会越过实际存在的目录。早期开发构建生成的 v2 快照没有该字段时，原文仍可读取；依赖旧版路径回退的图导航会提示 `INDEX_INVENTORY_MISSING`，重新 `sync` 后恢复。
 
 ## 未发布：审核等级修复
 
@@ -65,7 +65,7 @@ v2 快照还记录目录库存，以保证离线回退不会越过实际存在�
 - 候选派生数据升级至版本 2，正文数据库仍为 v1，响应策略名仍为 `candidates-v1`。升级后对需要候选检索的知识包重新执行 `okf sync NAME`；普通路径检索和索引原文读取仍可使用。旧程序写入索引后应再次同步，不承诺派生数据双向兼容。
 - 新增绑定将 `file:PATH` 凭据路径保存为绝对路径。已有相对路径不会自动迁移；先按原调用目录确认实际凭据文件，再将绑定中的引用改为绝对路径，避免从其他目录刷新时解析到不同文件。
 
-当前实现范围见 [实现状态](architecture.md#实现状态)，本地修复回归与尚未完成的验收见 [验证记录](verification.md#最近验证)。
+当前实现范围见 [实现状态](architecture.md#实现状态)，验收边界见 [验证方法](verification.md#自动化与验收边界)。
 
 ## 升级与回退
 
@@ -108,8 +108,6 @@ python scripts/check_delivery.py target/release/okf --tag vVERSION
 
 ## 发布流程
 
-产物组织参考 [relay-knowledge](https://github.com/coolplayagent/relay-knowledge/blob/main/.github/workflows/release.yml) 和 [into-markdown](https://github.com/coolplayagent/into-markdown/blob/main/.github/workflows/platform-modular-release.yml) 的平台包与独立 Skill 汇总方式。本项目继续使用上述三个发行目标和系统依赖基线。
-
 每次构建在三平台验收成功后，额外生成 `release-downloads` 工作流产物，包含三个原有 CLI ZIP、`okf-cli-skill-VERSION.zip`、四份对应的 `.zip.sha256`、`release-set.json` 及 `SHA256SUMS`。汇总拒绝缺失或多余的平台包、校验和错误、文件清单不一致、不同提交、脏源码和 tag 不匹配；分支构建也要求所有包来自同一干净提交。`release-set.json` 记录四个下载包的哈希及来源，`SHA256SUMS` 覆盖其他全部附件。下载后可运行 `sha256sum -c SHA256SUMS`（macOS 使用 `shasum -a 256 -c SHA256SUMS`）。这些校验和用于完整性检查，不是发布者签名。
 
 Agent 用户可将独立 Skill ZIP 解压到技能目录，得到 `okf-cli/SKILL.md`、按需命令参考 `references/cli-workflows.md` 和 `assets/` 下的 Windows x64、Linux x64、macOS ARM64 二进制，无需先安装 Rust、Python 或将 `okf` 加入 PATH。Skill 按宿主平台选择随包二进制，并保留用户项目工作目录。Unix 解压后若执行位丢失，执行 `chmod +x`；Git 和系统运行库要求与 CLI 包相同。`okf skill install` 仍只安装指令文件，完整离线包应直接解压。
@@ -126,17 +124,7 @@ python scripts/assemble_release.py INPUT_DIR OUTPUT_DIR --commit SOURCE_COMMIT
 
 草稿附件来自汇总验证后的 `release-downloads`。正式发布前检查草稿附件、支持平台、系统依赖和变更说明，再单独发布。打包与汇总任务均使用只读仓库权限；创建草稿的任务单独获得 contents 写权限。
 
-## 三平台打包实测
-
-2026-10-26 对提交 `ab4f735` 手动执行 [Package binaries](https://github.com/coolplayagent/okf-cli/actions/runs/40263932075)，三平台构建、交付验收与产物上传全部通过。下载后再次核对了三个压缩包及包内文件哈希，manifest 均记录同一提交和干净源码。这是历史工作流产物验收，未创建 tag、Release 草稿或正式版本；不包含该提交之后的功能与发行流程变更。最新验证范围见 [验证记录](verification.md#最近验证)。
-
-| 产物目标 | 本次二进制的运行库要求 |
-| --- | --- |
-| `x86_64-unknown-linux-gnu` | ELF 版本依赖要求最高为 `GLIBC_2.39`，还依赖 `libgcc_s.so.1`（含 `GCC_4.2.0` 符号版本）、`libm.so.6` 和系统动态加载器 |
-| `x86_64-pc-windows-msvc` | 依赖 `VCRUNTIME140.dll`、UCRT 与 Windows 系统 DLL；无需 Rust 或 Python |
-| `aarch64-apple-darwin` | Mach-O deployment target 为 macOS 11.0，依赖系统 Foundation/CoreFoundation、libSystem、libobjc 和 libiconv |
-
-这些信息来自历史下载包的依赖记录，不代表下述新构建基线。CI 运行成功只验证对应 runner 环境，deployment target 不等于已在最低系统版本实测。
+## 升级验收
 
 `python scripts/check_upgrade.py BEFORE AFTER` 在隔离目录中安装旧二进制、绑定并同步知识包、替换为新二进制后离线读取同一 generation，再回退并复核绑定与原文。CLI 子进程 PATH 不包含编译工具；Python 仅驱动验收。该流程验证指定二进制对和数据库格式，不承诺任意版本间可回退。
 
@@ -152,6 +140,4 @@ python scripts/assemble_release.py INPUT_DIR OUTPUT_DIR --commit SOURCE_COMMIT
 
 `python scripts/check_runtime.py BINARY OUTPUT.json` 输出实际二进制的构建信息、检查宿主和依赖。Windows GNU 开发构建也可检查，但标记为非发行目标。Windows 桌面最低版本、缺少 VC 运行库的机器以及 macOS 14 的实际运行尚未验证，报告保留 `minimum_os_verified: false`。
 
-工作流另行构建固定基线 `cae1cff309941735326fcdb79b953c640150ae23`，在各平台执行升级、离线读取和回退。运行库报告随验收产物上传。2026-10-26 对合并提交 `c064e39` 执行的 [打包运行 40292399047](https://github.com/coolplayagent/okf-cli/actions/runs/40292399047) 已在上述三个环境完成全部检查；三个下载包及清单哈希再次通过，Windows 包另经独立运行和 65 份语料、184 次 CLI 调用复核。
-
-该次 Linux 包最高 glibc 符号依赖为 2.34，macOS deployment target 为 14.0，Windows 包记录 VC/UCRT 与系统 DLL。实际运行证据对应表中的 runner 系统，仍不证明最低操作系统可用。该产物不包含后续生产候选检索改动；版本 tag 和草稿仍需依照发布流程单独验收。
+工作流另行构建固定基线 `cae1cff309941735326fcdb79b953c640150ae23`，在各平台执行升级、离线读取和回退。运行库报告随验收产物上传。

@@ -26,9 +26,9 @@ okf --help
 ```sh
 okf bundle add handbook --path ./examples/knowledge --scope project
 okf context --bundle handbook --format json
-okf browse @handbook/services --format json
+okf browse '@handbook/services' --format json
 okf search "认证" --bundle handbook --format json
-okf read @handbook/services/auth --format json
+okf read '@handbook/services/auth' --format json
 ```
 
 检查知识包格式：
@@ -53,12 +53,14 @@ Skill 入口提供基本流程，详细命令参考按场景加载。安装同�
 
 | 文档 | 内容 |
 | --- | --- |
-| [设计与实现](docs/architecture.md) | 架构、实现边界和后续计划 |
+| [设计与实现](docs/architecture.md) | 架构、模块职责和实现边界 |
 | [CLI 使用与校验参考](docs/cli-contract.md) | 命令、参数、响应及 OKF 检查规则 |
-| [验证与评测](docs/verification.md) | 开发检查、上游监测、评测与验证记录 |
-| [Agent 答案质量评测](docs/agent-evaluation.md) | 模型接入、运行、评分、归档及实测报告入口 |
+| [验证与评测](docs/verification.md) | 开发检查、上游监测与检索评测方法 |
+| [Agent 答案质量评测](docs/agent-evaluation.md) | 模型接入、运行约束、评分与归档 |
 | [安装与发行](docs/releases.md) | 构建、安装、升级和发布流程 |
 | [变更记录](CHANGELOG.md) | 各版本变化 |
+
+文档按职责维护：命令行为以 CLI 参考为准，设计依据写入架构文档，版本变化写入变更记录，验证与发行文档只保留可复用流程。测试报告、日志、评分、临时脚本和发布草稿不进入文档目录；固定测试语料及其许可证保留在 `fixtures/`。
 
 ## 许可证
 
