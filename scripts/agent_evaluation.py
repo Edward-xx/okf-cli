@@ -323,7 +323,9 @@ def evidence(response, corpus, grading, environment, reference=None):
             for value in node.values():
                 if isinstance(value, (dict, list)):
                     walk(value, ref, digest, generation)
-    walk(response.get('data', {}), ref=reference)
+    # CLI reads accept both a concept ID and its Markdown filename. Hash
+    # inventories and citations use concept IDs, without the final .md suffix.
+    walk(response.get('data', {}), ref=reference.removesuffix('.md') if reference else None)
     return found
 
 
