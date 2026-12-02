@@ -126,7 +126,7 @@ python scripts/assemble_release.py INPUT_DIR OUTPUT_DIR --commit SOURCE_COMMIT
 
 ## 升级验收
 
-`python scripts/check_upgrade.py BEFORE AFTER` 在隔离目录中安装旧二进制、绑定并同步知识包、替换为新二进制后离线读取同一 generation，再回退并复核绑定与原文。CLI 子进程 PATH 不包含编译工具；Python 仅驱动验收。该流程验证指定二进制对和数据库格式，不承诺任意版本间可回退。
+`python scripts/check_upgrade.py BEFORE AFTER` 验证兼容数据库格式的二进制替换与回退。0.4.0 从 v1 正文库升级时追加 `--migrate-v1`：先备份旧运行目录，确认新程序只读访问旧库返回 `INDEX_VERSION` 且旧程序仍可读取；恢复源目录后执行 `sync`，验证 v2 数据库、离线原文和候选检索；最后恢复备份并使用旧程序复核绑定与原 generation。回退必须恢复旧数据库备份，不能直接让旧程序读取已迁移的库。CLI 子进程 PATH 不包含编译工具；Python 仅驱动验收。该流程验证指定二进制对和数据库格式，不承诺任意版本间可回退。
 
 ## 固定发行基线
 

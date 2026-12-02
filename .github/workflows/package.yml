@@ -49,11 +49,11 @@ jobs:
       - if: runner.os != 'Windows'
         run: |
           python scripts/check_runtime.py target/release/okf target/verification/runtime.json
-          python scripts/check_upgrade.py target/upgrade-target/release/okf target/release/okf
+          python scripts/check_upgrade.py target/upgrade-target/release/okf target/release/okf --migrate-v1
       - if: runner.os == 'Windows'
         run: |
           python scripts/check_runtime.py target/release/okf.exe target/verification/runtime.json
-          python scripts/check_upgrade.py target/upgrade-target/release/okf.exe target/release/okf.exe
+          python scripts/check_upgrade.py target/upgrade-target/release/okf.exe target/release/okf.exe --migrate-v1
       - if: runner.os != 'Windows'
         run: |
           python scripts/check_delivery.py target/release/okf
