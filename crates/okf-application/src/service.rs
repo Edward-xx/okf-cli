@@ -557,7 +557,9 @@ impl App<'_> {
                         let haystack = serde_json::from_value::<okf_core::Card>(card.clone())
                             .map_err(Error::io)?
                             .search_text();
-                        if filter.matches(&card) && terms.iter().all(|term| haystack.contains(term))
+                        if filter.matches(&card)
+                            && (query.trim() == "*"
+                                || terms.iter().all(|term| haystack.contains(term)))
                         {
                             match_count += 1;
                             if card.to_string().len() > options.budget {

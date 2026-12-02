@@ -28,6 +28,9 @@ subprocess.run([sys.executable, str(root / 'scripts/evaluate_budgets.py'), str(b
 subprocess.run([sys.executable, str(root / 'scripts/evaluate_budget_strategies.py'), str(binary), str(root / 'target/verification/budget-strategies.json')], check=True)
 subprocess.run([sys.executable, str(root / 'scripts/evaluate_consumption.py'), str(binary), str(root / 'target/verification/consumption.json')], check=True)
 subprocess.run([sys.executable, str(root / 'scripts/check_agent_preparation.py'), str(binary)], check=True)
+subprocess.run([sys.executable, str(root / 'scripts/check_agent_evaluation.py'), str(binary)], check=True)
+subprocess.run([sys.executable, str(root / 'scripts/check_codex_adapter.py')], check=True)
+subprocess.run([sys.executable, str(root / 'scripts/check_agent_process.py')], check=True)
 package_args = ['--tag', args.tag] if args.tag else []
 archive = subprocess.check_output([sys.executable, str(root / 'scripts/package.py'), str(binary), *package_args], text=True).strip()
 subprocess.run([sys.executable, str(root / 'scripts/verify_package.py'), archive], check=True)
