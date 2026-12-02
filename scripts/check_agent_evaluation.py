@@ -108,6 +108,29 @@ class HostChecks(unittest.TestCase):
     def test_citation_requires_disclosure(self):
         self.assertEqual(agent.validate_final({'answer': 'x', 'citations': [{'ref': '@book/auth'}]}, []), [False])
 
+    def test_read_evidence_accepts_markdown_filename_references(self):
+        import hashlib
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            source = root / 'sources/book/auth.md'
+            source.parent.mkdir(parents=True)
+            raw = '---\ntype: Note\n---\n认证证据\n'
+            source.write_bytes(raw.encode('utf-8'))
+            digest = hashlib.sha256(raw.encode('utf-8')).hexdigest()
+            grading = {'source_hashes': {'single': {'@book/auth': digest}}}
+            for generation in (None, 'snapshot-generation'):
+                response = {'data': {'document': {'path': 'auth.md', 'content_sha256': digest,
+                            'byte_start': 0, 'byte_end': len(raw.encode('utf-8')),
+                            'text': raw, 'generation': generation}}}
+                expected = agent.evidence(response, 'single', grading, {'cwd': str(root)}, '@book/auth')
+                self.assertEqual(agent.evidence(response, 'single', grading,
+                                               {'cwd': str(root)}, '@book/auth.md'), expected)
+                self.assertEqual(expected[0]['ref'], '@book/auth')
+                for patch in ({'text': raw + 'invented'}, {'content_sha256': '0' * 64}):
+                    broken = {'data': {'document': response['data']['document'] | patch}}
+                    with self.assertRaises(ValueError):
+                        agent.evidence(broken, 'single', grading, {'cwd': str(root)}, '@book/auth.md')
+
     def test_config_requires_cost_and_model(self):
         with self.assertRaises(ValueError):
             agent.validate_config({})
@@ -293,14 +316,15 @@ def integration(binary):
         packet = agent.read(prepared / 'tasks.json')
         environment = packet['environments']['single']
         import os
-        raw = subprocess.check_output([str(binary), '--format', 'json', 'read', '@book/auth'],
-                                      cwd=environment['cwd'], env=dict(os.environ, OKF_HOME=environment['OKF_HOME']))
-        ev = agent.evidence(json.loads(raw), 'single', agent.read(prepared / 'grading.json'), environment, '@book/auth')
-        assert len(ev) == 1 and ev[0]['generation'] is None
-        raw_indexed = subprocess.check_output([str(binary), '--format', 'json', 'read', '@book/auth', '--indexed'],
-                                              cwd=environment['cwd'], env=dict(os.environ, OKF_HOME=environment['OKF_HOME']))
-        indexed_ev = agent.evidence(json.loads(raw_indexed), 'single', agent.read(prepared / 'grading.json'), environment, '@book/auth')
-        assert indexed_ev and indexed_ev[0]['generation'], indexed_ev
+        for reference in ('@book/auth', '@book/auth.md'):
+            raw = subprocess.check_output([str(binary), '--format', 'json', 'read', reference],
+                                         cwd=environment['cwd'], env=dict(os.environ, OKF_HOME=environment['OKF_HOME']))
+            ev = agent.evidence(json.loads(raw), 'single', agent.read(prepared / 'grading.json'), environment, reference)
+            assert len(ev) == 1 and ev[0]['generation'] is None and ev[0]['ref'] == '@book/auth'
+            raw_indexed = subprocess.check_output([str(binary), '--format', 'json', 'read', reference, '--indexed'],
+                                                  cwd=environment['cwd'], env=dict(os.environ, OKF_HOME=environment['OKF_HOME']))
+            indexed_ev = agent.evidence(json.loads(raw_indexed), 'single', agent.read(prepared / 'grading.json'), environment, reference)
+            assert indexed_ev and indexed_ev[0]['generation'] and indexed_ev[0]['ref'] == '@book/auth', indexed_ev
         broken = json.loads(raw)
         broken['data']['document']['text'] += 'invented'
         try:

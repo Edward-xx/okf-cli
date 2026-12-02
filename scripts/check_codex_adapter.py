@@ -1,5 +1,6 @@
 """Offline regression checks for the subscription adapter (never invokes Codex)."""
 import json
+import hashlib
 import unittest
 import tempfile
 import zipfile
@@ -176,6 +177,31 @@ class CodexAdapterChecks(unittest.TestCase):
                 archive.writestr('unlisted.txt', 'not checksummed')
             with self.assertRaises(ValueError):
                 verify(path)
+
+    def test_archive_accepts_markdown_filename_read_references(self):
+        raw = '---\ntype: Note\n---\n认证证据\n'.encode('utf-8')
+        digest = hashlib.sha256(raw).hexdigest()
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / 'read.zip'
+            for generation in (None, 'snapshot-generation'):
+                for reference in ('@book/auth', '@book/auth.md'):
+                    with self.subTest(generation=generation, reference=reference):
+                        evidence = {'ref': '@book/auth', 'content_sha256': digest,
+                                    'generation': generation, 'byte_start': 0,
+                                    'byte_end': len(raw), 'text': raw.decode('utf-8')}
+                        document = {k: v for k, v in evidence.items() if k != 'ref'}
+                        result = {'task': 'read', 'disclosed_evidence': [evidence], 'model_trace': [],
+                                  'trace': [{'disclosed': True, 'tool': {'operation': 'read', 'reference': reference},
+                                             'stdout': json.dumps({'data': {'document': document}})}]}
+                        files = {'prepared/tasks.json': json.dumps({'tasks': [{'id': 'read', 'corpus': 'single'}]}).encode(),
+                                 'corpora/single/book/auth.md': raw,
+                                 'runs/read/result.json': json.dumps(result).encode()}
+                        checksums = {name: hashlib.sha256(content).hexdigest() for name, content in files.items()}
+                        with zipfile.ZipFile(path, 'w') as archive:
+                            for name, content in files.items():
+                                archive.writestr(name, content)
+                            archive.writestr('SHA256SUMS.json', json.dumps(checksums))
+                        self.assertEqual(verify(path)['evidence_ranges_verified'], 1)
 
     def test_parse_chinese_and_cached_usage(self):
         action = {'final': {'answer': '引用原文', 'citations': []}}

@@ -55,7 +55,8 @@ def verify(path):
                 if event.get('disclosed'):
                     response = json.loads(event['stdout'])
                     generations = response.get('data', {}).get('generations', {})
-                    walk(response.get('data', {}), ref=event['tool'].get('reference'))
+                    reference = event['tool'].get('reference')
+                    walk(response.get('data', {}), ref=reference.removesuffix('.md') if reference else None)
             if result['disclosed_evidence'] != disclosed:
                 raise ValueError(f'disclosed evidence does not match trace: {name}')
             if result.get('citation_mode') == 'evidence-id-v1' and result.get('final') is not None:
