@@ -28,7 +28,7 @@ cargo install --locked --path apps/okf-cli
 
 ## 下载与安装
 
-当前 workspace 包版本为 `v0.3.0`；该版本发行说明见 [变更记录](../CHANGELOG.md#030--2026-11-10)。未发布源码包含 OKF v0.3 兼容改动，正文数据库升为 v2，候选派生数据升为版本 3；发行包能力以对应发行说明为准。不承诺任意版本间数据库兼容；升级前请备份运行目录。正式发布状态以 GitHub Releases 为准。
+当前 workspace 包版本为 `v0.4.0`；该版本发行说明见 [变更记录](../CHANGELOG.md#040--2026-12-02)。该版本包含 OKF v0.3 兼容改动，正文数据库升为 v2，候选派生数据升为版本 3；发行包能力以对应发行说明为准。不承诺任意版本间数据库兼容；升级前请备份运行目录。正式发布状态以 GitHub Releases 为准。
 
 发行目标为 Windows x86_64 MSVC、Linux x86_64 GNU 和 macOS ARM64。Linux 要求 glibc 2.35 或更新版本；Windows 需要 VC/UCRT 运行库；macOS deployment target 为 14.0。实际验收环境为 Windows Server 2022、Ubuntu 22.04 和 macOS 15，最低系统版本尚未实机验证。
 
@@ -42,7 +42,7 @@ cargo install --locked --path apps/okf-cli
 
 执行 `okf --version` 与 `okf build-info --format json` 核对版本和平台。`manifest.json` 记录版本、构建提交、源码是否有未提交修改、tag 和每个打包文件的哈希。构建时没有 Git 时来源字段为 null；正式 tag 包要求来源已知、源码干净且提交匹配。
 
-## 未发布：v0.3 规范兼容升级
+## 0.4.0：v0.3 规范兼容升级
 
 升级到包含此改动的构建后，对每个知识包执行 `okf sync <名称>`。写入入口原子迁移旧正文数据库结构，保留原文，然后按当前文件分类与消费规则重建该包索引和候选数据。直接用只读命令打开旧 v1 库会返回 `INDEX_VERSION`；新结构中尚未重建的旧候选数据也会要求同步。源目录暂时离线时，应先恢复访问再同步；请保留旧版可执行文件和数据库备份以便继续使用旧快照。
 
@@ -50,9 +50,9 @@ cargo install --locked --path apps/okf-cli
 
 v2 快照还记录目录库存，以保证离线回退不会越过实际存在的目录。早期开发构建生成的 v2 快照没有该字段时，原文仍可读取；依赖旧版路径回退的图导航会提示 `INDEX_INVENTORY_MISSING`，重新 `sync` 后恢复。
 
-## 未发布：审核等级修复
+## 0.4.0：审核等级修复
 
-当前工作区已修复 [#39](https://github.com/coolplayagent/okf-cli/issues/39)：历史审核以及缺少或具有非法时间的事件不再提升审核等级，筛选结果可能因此减少。具体规则与诊断见 [派生与覆盖](cli-contract.md#派生与覆盖)。该修复尚未发布。
+0.4.0 已修复 [#39](https://github.com/coolplayagent/okf-cli/issues/39)：历史审核以及缺少或具有非法时间的事件不再提升审核等级，筛选结果可能因此减少。具体规则与诊断见 [派生与覆盖](cli-contract.md#派生与覆盖)。该修复包含在 0.4.0 构建中。
 
 正文索引保存原文，候选索引保存完整 frontmatter，查询时重新派生等级；倒排词项不含审核等级。单独的审核修复不要求重建索引，但当前源码同时包含上述 v0.3 规范兼容改动，升级时仍须逐包 `sync`。
 
