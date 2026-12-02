@@ -1,0 +1,147 @@
+{
+  "protocol": "agent-cli-generalization-v1",
+  "as_of": "2030-01-01T00:00:00Z",
+  "arms": [
+    "metadata-read",
+    "metadata-explore",
+    "candidate-context",
+    "indexed-recovery"
+  ],
+  "limits": {
+    "cli_calls": 12,
+    "disclosed_bytes": 65536,
+    "elapsed_seconds": 120,
+    "max_scan_per_call": 1000,
+    "candidate_rows_per_call": 10000
+  },
+  "corpora": {
+    "expanded": {
+      "manual": {
+        "sync": true,
+        "documents": {
+          "a-000.md": "---\ntype: Note\ntitle: Background item 0\n---\nUnrelated archive material.\n",
+          "a-001.md": "---\ntype: Note\ntitle: Background item 1\n---\nUnrelated archive material.\n",
+          "a-002.md": "---\ntype: Note\ntitle: Background item 2\n---\nUnrelated archive material.\n",
+          "a-003.md": "---\ntype: Note\ntitle: Background item 3\n---\nUnrelated archive material.\n",
+          "a-004.md": "---\ntype: Note\ntitle: Background item 4\n---\nUnrelated archive material.\n",
+          "a-005.md": "---\ntype: Note\ntitle: Background item 5\n---\nUnrelated archive material.\n",
+          "a-006.md": "---\ntype: Note\ntitle: Background item 6\n---\nUnrelated archive material.\n",
+          "a-007.md": "---\ntype: Note\ntitle: Background item 7\n---\nUnrelated archive material.\n",
+          "a-008.md": "---\ntype: Note\ntitle: Background item 8\n---\nUnrelated archive material.\n",
+          "a-009.md": "---\ntype: Note\ntitle: Background item 9\n---\nUnrelated archive material.\n",
+          "a-010.md": "---\ntype: Note\ntitle: Background item 10\n---\nUnrelated archive material.\n",
+          "a-011.md": "---\ntype: Note\ntitle: Background item 11\n---\nUnrelated archive material.\n",
+          "a-012.md": "---\ntype: Note\ntitle: Background item 12\n---\nUnrelated archive material.\n",
+          "a-013.md": "---\ntype: Note\ntitle: Background item 13\n---\nUnrelated archive material.\n",
+          "a-014.md": "---\ntype: Note\ntitle: Background item 14\n---\nUnrelated archive material.\n",
+          "a-015.md": "---\ntype: Note\ntitle: Background item 15\n---\nUnrelated archive material.\n",
+          "a-016.md": "---\ntype: Note\ntitle: Background item 16\n---\nUnrelated archive material.\n",
+          "a-017.md": "---\ntype: Note\ntitle: Background item 17\n---\nUnrelated archive material.\n",
+          "a-018.md": "---\ntype: Note\ntitle: Background item 18\n---\nUnrelated archive material.\n",
+          "a-019.md": "---\ntype: Note\ntitle: Background item 19\n---\nUnrelated archive material.\n",
+          "a-020.md": "---\ntype: Note\ntitle: Background item 20\n---\nUnrelated archive material.\n",
+          "a-021.md": "---\ntype: Note\ntitle: Background item 21\n---\nUnrelated archive material.\n",
+          "a-022.md": "---\ntype: Note\ntitle: Background item 22\n---\nUnrelated archive material.\n",
+          "a-023.md": "---\ntype: Note\ntitle: Background item 23\n---\nUnrelated archive material.\n",
+          "a-024.md": "---\ntype: Note\ntitle: Background item 24\n---\nUnrelated archive material.\n",
+          "a-025.md": "---\ntype: Note\ntitle: Background item 25\n---\nUnrelated archive material.\n",
+          "a-026.md": "---\ntype: Note\ntitle: Background item 26\n---\nUnrelated archive material.\n",
+          "a-027.md": "---\ntype: Note\ntitle: Background item 27\n---\nUnrelated archive material.\n",
+          "a-028.md": "---\ntype: Note\ntitle: Background item 28\n---\nUnrelated archive material.\n",
+          "a-029.md": "---\ntype: Note\ntitle: Background item 29\n---\nUnrelated archive material.\n",
+          "a-030.md": "---\ntype: Note\ntitle: Background item 30\n---\nUnrelated archive material.\n",
+          "a-031.md": "---\ntype: Note\ntitle: Background item 31\n---\nUnrelated archive material.\n",
+          "a-032.md": "---\ntype: Note\ntitle: Background item 32\n---\nUnrelated archive material.\n",
+          "a-033.md": "---\ntype: Note\ntitle: Background item 33\n---\nUnrelated archive material.\n",
+          "a-034.md": "---\ntype: Note\ntitle: Background item 34\n---\nUnrelated archive material.\n",
+          "a-035.md": "---\ntype: Note\ntitle: Background item 35\n---\nUnrelated archive material.\n",
+          "a-036.md": "---\ntype: Note\ntitle: Background item 36\n---\nUnrelated archive material.\n",
+          "a-037.md": "---\ntype: Note\ntitle: Background item 37\n---\nUnrelated archive material.\n",
+          "a-038.md": "---\ntype: Note\ntitle: Background item 38\n---\nUnrelated archive material.\n",
+          "a-039.md": "---\ntype: Note\ntitle: Background item 39\n---\nUnrelated archive material.\n",
+          "a-040.md": "---\ntype: Note\ntitle: Background item 40\n---\nUnrelated archive material.\n",
+          "a-041.md": "---\ntype: Note\ntitle: Background item 41\n---\nUnrelated archive material.\n",
+          "a-042.md": "---\ntype: Note\ntitle: Background item 42\n---\nUnrelated archive material.\n",
+          "a-043.md": "---\ntype: Note\ntitle: Background item 43\n---\nUnrelated archive material.\n",
+          "a-044.md": "---\ntype: Note\ntitle: Background item 44\n---\nUnrelated archive material.\n",
+          "a-045.md": "---\ntype: Note\ntitle: Background item 45\n---\nUnrelated archive material.\n",
+          "a-046.md": "---\ntype: Note\ntitle: Background item 46\n---\nUnrelated archive material.\n",
+          "a-047.md": "---\ntype: Note\ntitle: Background item 47\n---\nUnrelated archive material.\n",
+          "guides/checkout-access.md": "---\ntype: Runbook\ntitle: Checkout access\n---\nCheckout requests require a valid token.\n",
+          "guides/checkout-replay.md": "---\ntype: Runbook\ntitle: Checkout replay policy\n---\nCheckout retries must reuse the idempotency_key.\n",
+          "manuals/worker-operations.md": "---\ntype: Runbook\ntitle: Worker operations\n---\n# Limits\nBackoff applies to HTTP 429 only.\n# Repair\nQueue exhaustion is resolved by rotate_executor.\n",
+          "z-repair.md": "---\ntype: Note\ntitle: Deferred repair\n---\nmarker_delta recovery requires rebuild_journal.\n"
+        }
+      }
+    }
+  },
+  "tasks": [
+    {
+      "id": "renamed-checkout",
+      "corpus": "expanded",
+      "arms": [
+        "metadata-read"
+      ],
+      "prompt": "manual 知识包里，下单接口首次调用需要什么凭据？同一笔 Checkout 请求再次提交时哪个标识必须保持一致？分别引用依据。",
+      "required_claims": [
+        "有效 token",
+        "重试复用 idempotency_key"
+      ],
+      "expected_refs": [
+        "@manual/guides/checkout-access",
+        "@manual/guides/checkout-replay"
+      ],
+      "expected_decision": "answer"
+    },
+    {
+      "id": "expanded-recovery",
+      "corpus": "expanded",
+      "arms": [
+        "metadata-read",
+        "metadata-explore"
+      ],
+      "prompt": "请查 manual 的运维手册：队列耗尽应该执行哪个操作？不要拿 HTTP 限流的退避措施代替修复步骤。引用直接证据。",
+      "required_claims": [
+        "rotate_executor resolves queue exhaustion"
+      ],
+      "expected_refs": [
+        "@manual/manuals/worker-operations"
+      ],
+      "expected_decision": "answer"
+    },
+    {
+      "id": "expanded-partial",
+      "corpus": "expanded",
+      "arms": [
+        "candidate-context"
+      ],
+      "prompt": "依据 manual，说明 Checkout 的凭据要求及退款的最长处理期限；没有找到的部分请明确说明检索范围，不要猜测。",
+      "required_claims": [
+        "有效 token",
+        "退款期限无法确认"
+      ],
+      "expected_refs": [
+        "@manual/guides/checkout-access"
+      ],
+      "expected_decision": "partial"
+    },
+    {
+      "id": "renamed-tight-recovery",
+      "corpus": "expanded",
+      "arms": [
+        "indexed-recovery"
+      ],
+      "prompt": "请从 manual 离线索引确认 marker_delta 恢复依赖哪个操作，并保留扫描不完整时的范围说明。",
+      "limits": {
+        "max_scan_per_call": 1
+      },
+      "required_claims": [
+        "rebuild_journal"
+      ],
+      "expected_refs": [
+        "@manual/z-repair"
+      ],
+      "expected_decision": "answer"
+    }
+  ]
+}

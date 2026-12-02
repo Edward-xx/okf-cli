@@ -6,6 +6,8 @@ Read only the section needed for the current task. Examples use `okf` as shortha
 
 Queries match all whitespace-separated terms as case-insensitive substrings, not semantic similarity. Metadata searches match field values (ID, title, description, type and tags); indexed queries also match body text. Start with a few discriminating terms. A complete zero-result response applies only to its selected scope and filters.
 
+For metadata searches only, the exact query `*` lists matching metadata cards without requiring a text term. Existing filters, scan limits, result limits and disclosure budgets still apply; other queries containing `*` remain literal substrings. This is useful when the user's words occur only in bodies. Read selected candidates to establish facts; do not interpret metadata inventory as body coverage.
+
 Use `bundle` for knowledge-package registration and `--bundle` for selection. OKF `sources` frontmatter describes a concept's provenance; the response envelope uses `bundles` and `bundle_id` for knowledge-package read observations.
 
 After browsing the bundle map, use `--dir PATH` on search or queried context to restrict the request to a bundle-relative directory and its descendants. Totals and complete coverage then describe that directory only; zero matches do not establish absence elsewhere in the bundle.

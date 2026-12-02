@@ -322,6 +322,55 @@ fn deadline_returns_unknown_coverage_without_reader_io() {
 }
 
 #[test]
+fn metadata_inventory_query_obeys_filters_and_result_limits() {
+    let cancelled = Arc::new(AtomicBool::new(false));
+    let control = RequestControl::new(Duration::from_secs(30), cancelled.clone());
+    let reader = Reader {
+        cancelled,
+        calls: AtomicUsize::new(0),
+        stop_on_second: false,
+    };
+    let app = App {
+        registry: &Registry,
+        reader: &reader,
+        cache: &ObservationCache { fail: false },
+        now: Utc::now(),
+        control: &control,
+    };
+    let inventory = app.search("*", &[], &options()).unwrap();
+    assert_eq!(inventory.exit_code, 0);
+    assert_eq!(inventory.data["items"].as_array().unwrap().len(), 2);
+    assert_eq!(inventory.bundles[0]["coverage"]["body"], "partial");
+    assert_eq!(
+        app.search("body", &[], &options()).unwrap().page["returned"],
+        0
+    );
+    assert_eq!(
+        app.search("exam*", &[], &options()).unwrap().page["returned"],
+        0
+    );
+    let filter = okf_application::SearchFilter {
+        types: vec!["Service".into()],
+        ..Default::default()
+    };
+    assert_eq!(
+        app.search_filtered("*", &[], &options(), &filter)
+            .unwrap()
+            .page["returned"],
+        0
+    );
+    let mut limited = options();
+    limited.limit = 1;
+    let response = app.search("*", &[], &limited).unwrap();
+    assert_eq!(response.page["returned"], 1);
+    assert_eq!(response.exit_code, 7);
+    assert!(response
+        .diagnostics
+        .iter()
+        .any(|d| d.code == "RESULT_LIMIT"));
+}
+
+#[test]
 fn cache_failure_preserves_all_cards_and_raw_document() {
     let cancelled = Arc::new(AtomicBool::new(false));
     let control = RequestControl::new(Duration::from_secs(30), cancelled.clone());

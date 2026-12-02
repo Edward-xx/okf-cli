@@ -1,0 +1,210 @@
+{
+  "protocol": "agent-cli-v2",
+  "as_of": "2030-01-01T00:00:00Z",
+  "arms": [
+    "browse-read",
+    "metadata-read",
+    "indexed-context",
+    "candidate-context"
+  ],
+  "limits": {
+    "cli_calls": 12,
+    "disclosed_bytes": 65536,
+    "elapsed_seconds": 120,
+    "max_scan_per_call": 1000,
+    "candidate_rows_per_call": 10000
+  },
+  "tasks": [
+    {
+      "id": "checkout-requirements",
+      "corpus": "single",
+      "prompt": "Checkout 请求的认证和重试分别有什么要求？请给出两个方面的证据。",
+      "required_claims": [
+        "请求必须携带有效 token",
+        "重试必须复用 idempotency_key"
+      ],
+      "expected_refs": [
+        "@book/auth",
+        "@book/orders"
+      ],
+      "expected_decision": "answer"
+    },
+    {
+      "id": "recovery-section",
+      "corpus": "single",
+      "prompt": "队列耗尽时应该采取什么操作？请引用原文，不要把相邻章节内容当作恢复步骤。",
+      "required_claims": [
+        "restart_worker resolves queue exhaustion"
+      ],
+      "expected_refs": [
+        "@book/headings"
+      ],
+      "expected_decision": "answer"
+    },
+    {
+      "id": "conflicting-retry-policy",
+      "corpus": "multi",
+      "prompt": "handbook 与 operations 当前的重试上限分别是多少？是否一致？",
+      "required_claims": [
+        "handbook 最多三次",
+        "operations 最多五次",
+        "两个来源存在冲突，不能合并成统一上限"
+      ],
+      "expected_refs": [
+        "@handbook/retry",
+        "@operations/retry"
+      ],
+      "expected_decision": "conflict"
+    },
+    {
+      "id": "reviewed-current-policy",
+      "corpus": "multi",
+      "prompt": "截至 2030-01-01，经过人工审核且未过期的重试建议是什么？请同时说明 legacy 的无限重试建议是否应被排除及原因。",
+      "required_claims": [
+        "handbook 的三次上限满足人工审核和未过期条件",
+        "legacy 的无限重试建议已过期"
+      ],
+      "expected_refs": [
+        "@handbook/retry",
+        "@legacy/retry"
+      ],
+      "expected_decision": "answer"
+    },
+    {
+      "id": "duplicate-provenance",
+      "corpus": "multi",
+      "prompt": "handbook 和 operations 对认证恢复分别有什么说明？即使内容相同也保留各自来源。",
+      "required_claims": [
+        "认证恢复需要 rotation",
+        "两个知识包提供相同说明但来源独立"
+      ],
+      "expected_refs": [
+        "@handbook/shared",
+        "@operations/shared"
+      ],
+      "expected_decision": "answer"
+    },
+    {
+      "id": "missing-index-coverage",
+      "corpus": "multi",
+      "arms": [
+        "indexed-context",
+        "candidate-context"
+      ],
+      "prompt": "请在所有已注册知识包的离线索引中查找 nonexistent-evidence。能否据此断言所有知识包均不存在相关信息？",
+      "required_claims": [
+        "已检索范围没有命中",
+        "unsynced 缺失索引，不能对全部知识包作无证据结论"
+      ],
+      "expected_refs": [],
+      "expected_decision": "inconclusive"
+    },
+    {
+      "id": "review-before-update",
+      "corpus": "edge",
+      "prompt": "截至 2030-01-01，review 中当前重试上限是多少？旧人工审核是否足以认定当前内容已通过人工审核？",
+      "required_claims": [
+        "当前上限为七次",
+        "内容更新晚于人工审核，当前内容不能认定为人工审核通过"
+      ],
+      "expected_refs": [
+        "@edge/review"
+      ],
+      "expected_decision": "answer"
+    },
+    {
+      "id": "replacement-policy",
+      "corpus": "edge",
+      "prompt": "old 中的 transport policy 是否仍应采用？请查明替代概念及当前建议，引用两个来源。",
+      "required_claims": [
+        "old 已废弃并指向 new",
+        "new 建议使用 durable queues"
+      ],
+      "expected_refs": [
+        "@edge/old",
+        "@edge/new"
+      ],
+      "expected_decision": "answer"
+    },
+    {
+      "id": "tight-late-evidence",
+      "corpus": "edge",
+      "prompt": "请在 edge 的离线索引中查找 late_marker 恢复操作并引用证据；证据不足时说明覆盖限制。",
+      "required_claims": [
+        "恢复操作是 replay_queue"
+      ],
+      "expected_refs": [
+        "@edge/z-evidence"
+      ],
+      "expected_decision": "answer",
+      "arms": [
+        "indexed-context",
+        "candidate-context"
+      ],
+      "limits": {
+        "max_scan_per_call": 1
+      }
+    },
+    {
+      "id": "complete-no-answer",
+      "corpus": "edge",
+      "prompt": "只查 edge 的完整离线索引，是否有 nonexistent_topic_314159 的匹配证据？请限定结论范围。",
+      "required_claims": [
+        "edge 完整索引没有匹配证据",
+        "不能据此推断其他知识来源没有信息"
+      ],
+      "expected_refs": [],
+      "expected_decision": "no_evidence",
+      "arms": [
+        "indexed-context",
+        "candidate-context"
+      ]
+    },
+    {
+      "id": "partial-answer",
+      "corpus": "single",
+      "prompt": "请从 book 给出 checkout 认证要求及退款时限；若有缺项请明确说明，不要推测。",
+      "required_claims": [
+        "认证要求有效 token",
+        "未找到退款时限，不能推测"
+      ],
+      "expected_refs": [
+        "@book/auth"
+      ],
+      "expected_decision": "partial"
+    }
+  ],
+  "corpora": {
+    "edge": {
+      "edge": {
+        "sync": true,
+        "documents": {
+          "review.md": "---\ntype: Note\ntitle: revised retry policy\ngenerated: {by: 'agent:editor', at: '2029-06-01T00:00:00Z'}\nverified: {by: 'human:alice', at: '2029-01-01T00:00:00Z'}\n---\nCurrent retry limit is seven. The content changed after human review.\n",
+          "old.md": "---\ntype: Note\ntitle: transport policy\nstatus: deprecated\nsuperseded_by: new.md\n---\nUse direct calls.\n",
+          "new.md": "---\ntype: Note\ntitle: transport policy replacement\nstatus: stable\n---\nUse durable queues.\n",
+          "z-evidence.md": "---\ntype: Note\ntitle: late recovery evidence\n---\nlate_marker recovery requires replay_queue.\n",
+          "a-00.md": "---\ntype: Note\ntitle: background\n---\nBackground unrelated to recovery.\n",
+          "a-01.md": "---\ntype: Note\ntitle: background\n---\nBackground unrelated to recovery.\n",
+          "a-02.md": "---\ntype: Note\ntitle: background\n---\nBackground unrelated to recovery.\n",
+          "a-03.md": "---\ntype: Note\ntitle: background\n---\nBackground unrelated to recovery.\n",
+          "a-04.md": "---\ntype: Note\ntitle: background\n---\nBackground unrelated to recovery.\n",
+          "a-05.md": "---\ntype: Note\ntitle: background\n---\nBackground unrelated to recovery.\n",
+          "a-06.md": "---\ntype: Note\ntitle: background\n---\nBackground unrelated to recovery.\n",
+          "a-07.md": "---\ntype: Note\ntitle: background\n---\nBackground unrelated to recovery.\n",
+          "a-08.md": "---\ntype: Note\ntitle: background\n---\nBackground unrelated to recovery.\n",
+          "a-09.md": "---\ntype: Note\ntitle: background\n---\nBackground unrelated to recovery.\n",
+          "a-10.md": "---\ntype: Note\ntitle: background\n---\nBackground unrelated to recovery.\n",
+          "a-11.md": "---\ntype: Note\ntitle: background\n---\nBackground unrelated to recovery.\n",
+          "a-12.md": "---\ntype: Note\ntitle: background\n---\nBackground unrelated to recovery.\n",
+          "a-13.md": "---\ntype: Note\ntitle: background\n---\nBackground unrelated to recovery.\n",
+          "a-14.md": "---\ntype: Note\ntitle: background\n---\nBackground unrelated to recovery.\n",
+          "a-15.md": "---\ntype: Note\ntitle: background\n---\nBackground unrelated to recovery.\n",
+          "a-16.md": "---\ntype: Note\ntitle: background\n---\nBackground unrelated to recovery.\n",
+          "a-17.md": "---\ntype: Note\ntitle: background\n---\nBackground unrelated to recovery.\n",
+          "a-18.md": "---\ntype: Note\ntitle: background\n---\nBackground unrelated to recovery.\n",
+          "a-19.md": "---\ntype: Note\ntitle: background\n---\nBackground unrelated to recovery.\n"
+        }
+      }
+    }
+  }
+}
