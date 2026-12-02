@@ -4,3 +4,6 @@
 *.sqlite-shm
 *.sqlite-wal
 __pycache__/
+
+# Generated evaluation records stay local.
+/docs/evaluations/

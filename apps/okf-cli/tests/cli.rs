@@ -1,5 +1,6 @@
 use serde_json::Value;
 use std::{
+    ffi::OsString,
     fs,
     path::Path,
     process::{Command, Output},
@@ -68,6 +69,168 @@ fn value(output: &Output) -> Value {
         String::from_utf8_lossy(&output.stderr)
     );
     serde_json::from_slice(&output.stdout).unwrap()
+}
+
+#[test]
+fn v03_compatibility_live_indexed_and_offline() {
+    let f = Fixture::new();
+    let root = f.work.path().join("knowledge");
+    fs::write(root.join("index.md"), "---\nokf_version: '0.3'\ntitle: Audit\ndescription: Bundle\nlicense: MIT\nx-extra: true\n---\n# Index\n").unwrap();
+    fs::write(root.join("README.md"), "# Ordinary documentation\n").unwrap();
+    fs::write(
+        root.join("services/README.md"),
+        "---\ntitle: Documentation\n---\n",
+    )
+    .unwrap();
+    fs::create_dir(root.join(".hidden")).unwrap();
+    fs::write(root.join(".hidden/broken.md"), "---\ntype: [\n---\n").unwrap();
+    fs::write(
+        root.join("services/computation.md"),
+        include_str!("fixtures/v03/computation.md"),
+    )
+    .unwrap();
+    for (name, raw) in [
+        ("replacement.md", "---\ntype: Note\n---\nnew evidence\n"),
+        ("runner.md", "---\ntype: Tool\n---\nrun\n"),
+        ("query.sql", "SELECT 1"),
+        ("attest.py", "# no execution"),
+    ] {
+        fs::write(root.join("services").join(name), raw).unwrap();
+    }
+    f.bind();
+    for args in [
+        vec!["browse", "@book"],
+        vec!["browse", "@book/services"],
+        vec!["validate", "book"],
+        vec!["search", "Compatibility", "--bundle", "book"],
+        vec!["sync", "book"],
+    ] {
+        let out = f.run(&args);
+        assert_eq!(
+            out.status.code(),
+            Some(0),
+            "{args:?}: {}",
+            String::from_utf8_lossy(&out.stdout)
+        );
+    }
+    let checked = value(&f.run(&["validate", "book"]));
+    assert_eq!(checked["data"]["concepts"], 5);
+    assert!(checked["diagnostics"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .all(|d| d["code"] != "MISSING_RESOURCE"
+            && d["code"] != "INVALID_TIMESTAMP"
+            && d["code"] != "INVALID_ACTOR"));
+    let live = value(&f.run(&["search", "Compatibility", "--bundle", "book"]));
+    assert_eq!(live["data"]["items"][0]["trust"], "machine-confirmed");
+    assert_eq!(live["data"]["items"][0]["tags"][0], "one,two");
+    let graph = value(&f.run(&[
+        "neighbors",
+        "@book/services/computation",
+        "--direction",
+        "outgoing",
+    ]));
+    let edges = graph["data"]["items"].as_array().unwrap();
+    for field in [
+        "/resource",
+        "/sources/resource",
+        "/executor/resource",
+        "/superseded_by",
+    ] {
+        assert!(
+            edges
+                .iter()
+                .any(|e| e["evidence"]["reference"]["field"] == field),
+            "{graph}"
+        );
+    }
+    assert!(edges
+        .iter()
+        .all(|e| e["to"] != "@book/services/README.md" && e["to"] != "@book/services/missing.md"));
+    assert!(graph["next"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|n| n["target"] == "@book/services/replacement.md"));
+    fs::rename(&root, f.work.path().join("offline")).unwrap();
+    let out = f.run(&[
+        "neighbors",
+        "@book/services/computation",
+        "--direction",
+        "outgoing",
+    ]);
+    assert_eq!(out.status.code(), Some(0));
+    assert_eq!(value(&out)["data"]["items"], graph["data"]["items"]);
+    let read = f.run(&["read", "@book/README", "--indexed"]);
+    assert_eq!(
+        read.status.code(),
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&read.stdout)
+    );
+    assert!(value(&read)["data"]["document"]["concept_id"].is_null());
+}
+
+#[test]
+fn v03_versioned_resources_replacements_and_nonconcept_shadowing() {
+    for version in [None, Some("0.2"), Some("0.3"), Some("99.0")] {
+        let f = Fixture::new();
+        let root = f.work.path().join("knowledge");
+        fs::write(
+            root.join("index.md"),
+            version
+                .map(|v| format!("---\nokf_version: '{v}'\n---\n"))
+                .unwrap_or_default(),
+        )
+        .unwrap();
+        fs::write(root.join("services/old.md"), "---\ntype: Attested Computation\nstatus: deprecated\nsuperseded_by: new.md\ncomputation: query.sql\nruntime: sql\nattester: {resource: /attest.py}\nresource: shadow.md\n---\n").unwrap();
+        fs::write(
+            root.join("new.md"),
+            "---\ntype: Note\nstatus: deprecated\nsuperseded_by: /services/old.md\n---\n",
+        )
+        .unwrap();
+        fs::write(root.join("query.sql"), "SELECT 1").unwrap();
+        fs::write(root.join("attest.py"), "# attester").unwrap();
+        fs::write(root.join("shadow.md"), "---\ntype: Note\n---\n").unwrap();
+        fs::write(root.join("services/shadow.md"), "# not a concept\n").unwrap();
+        f.bind();
+        let validation = value(&f.run(&["validate", "book"]));
+        let legacy = version.is_none() || version == Some("0.2");
+        assert_eq!(
+            validation["diagnostics"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|d| d["code"] == "MISSING_RESOURCE"),
+            !legacy,
+            "{validation}"
+        );
+        assert_eq!(f.run(&["sync", "book"]).status.code(), Some(0));
+        let graph = value(&f.run(&["neighbors", "@book/services/old", "--direction", "outgoing"]));
+        assert_eq!(
+            graph["diagnostics"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|d| d["code"] == "SUPERSESSION_CYCLE"),
+            legacy,
+            "{graph}"
+        );
+        assert!(graph["data"]["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|e| e["to"] != "@book/shadow.md"));
+        assert_eq!(
+            graph["diagnostics"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|d| d["code"] == "UNKNOWN_OKF_VERSION"),
+            version == Some("99.0")
+        );
+    }
 }
 
 #[test]
@@ -160,6 +323,81 @@ fn multi_bundle_queries_share_budgets_and_isolate_missing_indexes() {
         missing.extend(["--bundle", "unsynced"]);
         assert_eq!(f.run(&missing).status.code(), Some(3));
         assert_eq!(f.run(&command).status.code(), Some(2));
+    }
+}
+
+#[test]
+fn current_verification_is_consistent_in_live_and_persisted_queries() {
+    let f = Fixture::new();
+    f.bind();
+    for (name, verified) in [
+        ("old", "{by: 'human:alice', at: '2026-10-01T00:00:00Z'}"),
+        ("missing", "{by: 'human:alice'}"),
+        ("human", "{by: 'human:alice', at: '2026-11-20T00:00:00Z'}"),
+        ("machine", "[{by: 'human:alice', at: '2026-10-01T00:00:00Z'}, {by: 'process:ci', at: '2026-11-21T00:00:00Z'}]"),
+    ] {
+        fs::write(f.work.path().join(format!("knowledge/{name}.md")),
+            format!("---\ntype: Note\ntitle: verification\ngenerated: {{by: agent/1, at: '2026-11-20T00:00:00Z'}}\nverified: {verified}\n---\nverification evidence\n")).unwrap();
+    }
+    assert_eq!(f.run(&["sync", "book"]).status.code(), Some(0));
+    for offline in [false, true] {
+        if offline {
+            fs::rename(
+                f.work.path().join("knowledge"),
+                f.work.path().join("offline"),
+            )
+            .unwrap();
+        }
+        for (base, supports_offline) in [
+            (&["search", "verification"][..], false),
+            (&["search", "verification", "--full-text"][..], true),
+            (
+                &[
+                    "search",
+                    "verification",
+                    "--full-text",
+                    "--candidate-budget",
+                    "10000",
+                ][..],
+                true,
+            ),
+            (
+                &["context", "--query", "verification", "--content"][..],
+                true,
+            ),
+        ] {
+            if offline && !supports_offline {
+                continue;
+            }
+            for (tier, expected) in [
+                ("unverified", &["missing", "old"][..]),
+                ("human-reviewed", &["human"][..]),
+                ("machine-confirmed", &["machine"][..]),
+            ] {
+                let mut args = base.to_vec();
+                args.extend(["--bundle", "book", "--trust", tier]);
+                let out = f.run(&args);
+                assert_eq!(
+                    out.status.code(),
+                    Some(0),
+                    "{:?}: {}",
+                    args,
+                    String::from_utf8_lossy(&out.stdout)
+                );
+                let response = value(&out);
+                let mut ids: Vec<_> = response["data"]["items"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .map(|i| {
+                        assert_eq!(i["trust"], tier);
+                        i["id"].as_str().unwrap()
+                    })
+                    .collect();
+                ids.sort();
+                assert_eq!(ids, expected, "{args:?}, offline={offline}");
+            }
+        }
     }
 }
 
@@ -292,7 +530,7 @@ fn warning_gate_distinguishes_complete_counts_from_truncation_and_scan_limits() 
         assert!(gate["warnings_total"].is_null());
         assert_eq!(gate["passed"], expected);
     }
-    fs::write(&path, "not a concept\n").unwrap();
+    fs::write(&path, "---\ntype: [\n---\n").unwrap();
     let invalid = f.run(&["validate", "book", "--max-warnings", "0"]);
     assert_eq!(invalid.status.code(), Some(1));
     assert!(value(&invalid)["data"]["quality_gate"]["passed"].is_null());
@@ -404,6 +642,107 @@ fn local_progressive_read_and_subdirectory_resolution() {
     assert_eq!(value(&f.run(&["validate", "book"]))["data"]["failures"], 0);
 }
 
+fn add_title_only_concepts(f: &Fixture, entries: &[(&str, &str)]) {
+    for (directory, title) in entries {
+        let dir = f.work.path().join("knowledge").join(directory);
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(
+            dir.join("note.md"),
+            format!("---\ntype: Note\ntitle: {title}\n---\nbody\n"),
+        )
+        .unwrap();
+    }
+}
+
+#[test]
+fn live_directory_filter_matches_literally_and_rejects_invalid_paths() {
+    let f = Fixture::new();
+    add_title_only_concepts(
+        &f,
+        &[
+            ("a%b", "needle percent"),
+            ("a_b", "needle underscore"),
+            ("axb", "needle decoy"),
+        ],
+    );
+    f.bind();
+
+    for (directory, reference) in [
+        ("a%b", "@book/a%b/note"),
+        ("a_b", "@book/a_b/note"),
+        ("axb", "@book/axb/note"),
+    ] {
+        let response = value(&f.run(&["search", "needle", "--bundle", "book", "--dir", directory]));
+        assert_eq!(response["data"]["directory"], directory);
+        assert_eq!(response["bundles"][0]["coverage"]["scope"], directory);
+        let items = response["data"]["items"].as_array().unwrap();
+        assert_eq!(items.len(), 1, "{directory}");
+        assert_eq!(items[0]["ref"], reference);
+    }
+
+    let trailing = f.run(&["search", "needle", "--bundle", "book", "--dir", "services/"]);
+    assert_eq!(trailing.status.code(), Some(0));
+    assert!(value(&trailing)["data"]["items"]
+        .as_array()
+        .unwrap()
+        .is_empty());
+
+    for directory in ["services//", "", "a\\b", "/abs"] {
+        let out = f.run(&["search", "needle", "--bundle", "book", "--dir", directory]);
+        assert_eq!(out.status.code(), Some(2), "{directory}");
+        assert_eq!(
+            value(&out)["data"]["error"]["code"],
+            "INVALID_ARGUMENT",
+            "{directory}"
+        );
+    }
+}
+
+#[test]
+fn indexed_directory_filter_reports_complete_zero_hits_for_unknown_range() {
+    let f = Fixture::new();
+    add_title_only_concepts(
+        &f,
+        &[
+            ("a%b", "needle percent"),
+            ("a_b", "needle underscore"),
+            ("axb", "needle decoy"),
+        ],
+    );
+    f.bind();
+    assert_eq!(f.run(&["sync", "book"]).status.code(), Some(0));
+
+    let missing = value(&f.run(&[
+        "search",
+        "body",
+        "--bundle",
+        "book",
+        "--full-text",
+        "--dir",
+        "nope",
+    ]));
+    assert_eq!(missing["status"], "ok");
+    assert_eq!(missing["data"]["mode"], "full_text");
+    assert_eq!(missing["data"]["directory"], "nope");
+    assert!(missing["data"]["items"].as_array().unwrap().is_empty());
+    assert_eq!(missing["page"]["total"], 0);
+    assert_eq!(missing["bundles"][0]["coverage"]["body"], "complete");
+    assert_eq!(missing["bundles"][0]["indexed_documents_scanned"], 0);
+
+    let filtered = value(&f.run(&[
+        "search",
+        "body",
+        "--bundle",
+        "book",
+        "--full-text",
+        "--dir",
+        "a%b",
+    ]));
+    let items = filtered["data"]["items"].as_array().unwrap();
+    assert_eq!(items.len(), 1);
+    assert_eq!(items[0]["ref"], "@book/a%b/note");
+}
+
 #[test]
 fn unicode_read_pages_reconstruct_original_and_reject_changed_document() {
     let f = Fixture::new();
@@ -483,7 +822,7 @@ fn malformed_concept_is_diagnosed_and_requires_raw_read() {
     f.bind();
     fs::write(
         f.work.path().join("knowledge/services/bad.md"),
-        "# no frontmatter",
+        "---\ntype: [\n---\n",
     )
     .unwrap();
     let browse = value(&f.run(&["browse", "@book/services"]));
@@ -584,6 +923,56 @@ fn argument_errors_honor_output_limit_and_preserve_error_code() {
     }
 }
 
+fn non_unicode_argument() -> OsString {
+    #[cfg(unix)]
+    {
+        use std::os::unix::ffi::OsStringExt;
+        OsString::from_vec(vec![0xff])
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::ffi::OsStringExt;
+        OsString::from_wide(&[0xD800])
+    }
+}
+
+#[test]
+fn non_unicode_arguments_are_bounded_argument_errors() {
+    let f = Fixture::new();
+    let bad = non_unicode_argument();
+    for prefix in [
+        vec!["--format", "json"],
+        vec!["--format=json"],
+        vec!["--format", "json", "read"],
+    ] {
+        let output = Command::new(env!("CARGO_BIN_EXE_okf"))
+            .current_dir(f.work.path())
+            .env("OKF_HOME", f.home.path())
+            .args(prefix)
+            .args(["--max-output-bytes", "1024"])
+            .arg(&bad)
+            .output()
+            .unwrap();
+        assert_eq!(output.status.code(), Some(2));
+        assert!(output.stderr.is_empty());
+        assert!(output.stdout.len() <= 1024);
+        let response: Value = serde_json::from_slice(&output.stdout).unwrap();
+        assert_eq!(response["schema_version"], "2.0");
+        assert_eq!(response["command"], "arguments");
+        assert_eq!(response["status"], "error");
+        assert_eq!(response["data"]["error"]["code"], "INVALID_ARGUMENT");
+    }
+    let plain = Command::new(env!("CARGO_BIN_EXE_okf"))
+        .current_dir(f.work.path())
+        .env("OKF_HOME", f.home.path())
+        .arg(&bad)
+        .output()
+        .unwrap();
+    assert_eq!(plain.status.code(), Some(2));
+    assert!(plain.stdout.is_empty());
+    assert!(!plain.stderr.is_empty());
+}
+
 #[test]
 fn duplicate_aliases_require_scope_and_removal_preserves_other_scope() {
     let f = Fixture::new();
@@ -626,6 +1015,24 @@ fn duplicate_aliases_require_scope_and_removal_preserves_other_scope() {
         f.run(&["read", "@book/services/auth"]).status.code(),
         Some(0)
     );
+}
+
+#[test]
+fn installed_skill_version_matches_binary() {
+    let f = Fixture::new();
+    let destination = f.work.path().join("skill");
+    let installed = f.run(&["skill", "install", destination.to_str().unwrap()]);
+    assert_eq!(installed.status.code(), Some(0));
+    let raw = fs::read_to_string(destination.join("SKILL.md")).unwrap();
+    let (metadata, _) = okf_core::frontmatter(&raw).unwrap();
+    assert_eq!(
+        metadata.get("version").and_then(Value::as_str),
+        Some(env!("CARGO_PKG_VERSION")),
+        "update the Skill frontmatter version when changing the workspace version"
+    );
+    let info = f.run(&["build-info"]);
+    assert_eq!(info.status.code(), Some(0));
+    assert_eq!(metadata["version"], value(&info)["data"]["version"]);
 }
 
 #[test]
@@ -879,7 +1286,7 @@ fn cache_failure_does_not_override_complete_validation_findings() {
     f.bind();
     fs::write(
         f.work.path().join("knowledge/services/bad.md"),
-        "# no frontmatter",
+        "---\ntype: [\n---\n",
     )
     .unwrap();
     fs::write(f.home.path().join("index.sqlite"), "corrupt cache").unwrap();
@@ -903,7 +1310,7 @@ fn cache_failure_does_not_override_complete_validation_findings() {
 fn metadata_warnings_are_consistent_and_do_not_reduce_coverage() {
     let f = Fixture::new();
     f.bind();
-    let raw = "---\ntype: Future Concept\ntitle: Warning fixture\nverified: {by: 'human:reviewer', at: 'no timezone'}\nsources: [{id: scope, resource: 'all queries in project X', usage_count: -2}]\nstale_after: '2026-10-22'\nx-custom: {nested: [a, b]}\n---\nExact original body.\n";
+    let raw = "---\ntype: Future Concept\ntitle: Warning fixture\nverified: {by: 'human:reviewer', at: 'no timezone'}\nsources: [{id: scope, resource: 'all queries in project X', usage_count: -2}]\nstale_after: 'not-a-date'\nx-custom: {nested: [a, b]}\n---\nExact original body.\n";
     fs::write(f.work.path().join("knowledge/warning.md"), raw).unwrap();
     let mut expected = None;
     for args in [
@@ -957,7 +1364,7 @@ fn metadata_warnings_coexist_with_structural_errors_and_partial_scans() {
     .unwrap();
     fs::write(
         f.work.path().join("knowledge/bad.md"),
-        "# missing frontmatter",
+        "---\ntype: [\n---\n",
     )
     .unwrap();
     let output = f.run(&["validate", "book"]);
@@ -1618,9 +2025,14 @@ fn indexed_neighbors_report_evidence_cycles_missing_targets_and_limits() {
     )
     .unwrap();
     let response = value(&f.run(&["neighbors", "@book/a"]));
-    assert_eq!(response["page"]["returned"], 4);
+    assert_eq!(response["page"]["returned"], 3);
     let edges = response["data"]["items"].as_array().unwrap();
-    assert!(edges.iter().any(|e| e["target_exists"] == false));
+    assert!(edges.iter().all(|e| e["target_exists"] == true));
+    assert!(response["diagnostics"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|d| d["code"] == "NON_CONCEPT_TARGET"));
     assert!(edges
         .iter()
         .any(|e| e["evidence"]["reference"]["field"] == "/sources/0/resource"));
@@ -1694,6 +2106,28 @@ fn attachment_and_anchor_checks_are_opt_in_and_custom_html_resolves() {
             ["attachment_check"]["complete"],
         false
     );
+}
+
+#[test]
+fn literal_ampersand_html_anchors_are_checked() {
+    let f = Fixture::new();
+    fs::write(
+        f.work.path().join("knowledge/anchors.md"),
+        "---\ntype: Note\n---\n[plain](#foo%26bar) [mixed](#a%26b%26tail)\n\n<a id='foo&bar'></a>\n<a name='a&amp;b&tail'></a>\n",
+    )
+    .unwrap();
+    f.bind();
+    let output = f.run(&["validate", "book", "--anchor-style", "headings-v1"]);
+    assert_eq!(output.status.code(), Some(0));
+    let response = value(&output);
+    assert_eq!(response["data"]["anchor_check"]["checked"], 2);
+    assert_eq!(response["data"]["anchor_check"]["skipped"], 0);
+    assert_eq!(response["data"]["anchor_check"]["complete"], true);
+    assert!(!response["diagnostics"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|d| d["code"] == "MISSING_ANCHOR"));
 }
 
 #[test]

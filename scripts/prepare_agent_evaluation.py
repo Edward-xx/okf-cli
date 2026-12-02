@@ -11,19 +11,23 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('binary', type=Path)
     parser.add_argument('output', type=Path)
+    parser.add_argument('--protocol', type=Path, help='Versioned task protocol; defaults to the original v1')
     args = parser.parse_args()
     binary = args.binary.resolve()
     output = args.output.resolve()
     if output.exists():
         parser.error('output must not exist; use a new directory for each preparation')
     fixtures = Path(__file__).resolve().parents[1] / 'fixtures/evaluation'
-    protocol = json.loads((fixtures / 'agent-tasks.json').read_text(encoding='utf-8'))
+    protocol_path = args.protocol.resolve() if args.protocol else fixtures / 'agent-tasks.json'
+    protocol = json.loads(protocol_path.read_text(encoding='utf-8'))
     single = json.loads((fixtures / 'tasks.json').read_text(encoding='utf-8'))
     multi = json.loads((fixtures / 'multi-bundle.json').read_text(encoding='utf-8'))
     output.mkdir(parents=True)
     environments = {}
     inventories = {}
-    for corpus, bundles in {'single': {'book': {'sync': True, 'documents': single['documents']}}, 'multi': multi['bundles']}.items():
+    corpora = {'single': {'book': {'sync': True, 'documents': single['documents']}}, 'multi': multi['bundles']}
+    corpora.update(protocol.get('corpora', {}))
+    for corpus, bundles in corpora.items():
         project = output / corpus
         project.mkdir()
         # Stop registry discovery here, even when output lives inside a Git repo.
@@ -47,13 +51,14 @@ def main():
             for command in commands:
                 subprocess.run([str(binary), '--format', 'json', *command], cwd=project, env=env, check=True, stdout=subprocess.DEVNULL)
         environments[corpus] = {'cwd': str(project), 'OKF_HOME': str(home), 'bundles': list(bundles)}
-    tasks = [{k: task[k] for k in ('id', 'corpus', 'prompt', 'arms') if k in task} for task in protocol['tasks']]
-    packet = {k: v for k, v in protocol.items() if k != 'tasks'} | {'tasks': tasks, 'binary': str(binary), 'environments': environments}
+    tasks = [{k: task[k] for k in ('id', 'corpus', 'prompt', 'arms', 'limits') if k in task} for task in protocol['tasks']]
+    packet = {k: protocol[k] for k in ('protocol', 'as_of', 'arms', 'limits')} | {'tasks': tasks, 'binary': str(binary), 'environments': environments}
     (output / 'tasks.json').write_text(json.dumps(packet, ensure_ascii=False, indent=2)+'\n', encoding='utf-8')
     (output / 'grading.json').write_text(json.dumps({'tasks': protocol['tasks'], 'source_hashes': inventories}, ensure_ascii=False, indent=2)+'\n', encoding='utf-8')
     manifest = {'protocol': protocol['protocol'], 'model_run': False, 'binary_sha256': hashlib.sha256(binary.read_bytes()).hexdigest(), 'fixtures_sha256': {name: hashlib.sha256((fixtures / name).read_bytes()).hexdigest() for name in ('tasks.json', 'multi-bundle.json', 'agent-tasks.json')}, 'build': json.loads(subprocess.check_output([str(binary), '--format', 'json', 'build-info']))['data']}
+    manifest['protocol_sha256'] = hashlib.sha256(protocol_path.read_bytes()).hexdigest()
     (output / 'manifest.json').write_text(json.dumps(manifest, indent=2)+'\n', encoding='utf-8')
-    print(f'Prepared {len(tasks)} blind tasks and two CLI projects; no model calls')
+    print(f'Prepared {len(tasks)} blind tasks and {len(environments)} CLI projects; no model calls')
 
 
 if __name__ == '__main__':

@@ -48,7 +48,7 @@ pub(super) fn publish(
         .map_err(Error::io)?;
     for doc in &snapshot.documents {
         control.check()?;
-        if okf_core::reserved(&doc.path) {
+        if okf_core::classify(&doc.path, &doc.raw)?.is_none() {
             continue;
         }
         let (metadata, grams) = candidate_data(&doc.path, &doc.raw)?;
@@ -79,7 +79,7 @@ pub(super) fn publish(
         documents += 1;
     }
     tx.execute(
-        "INSERT INTO candidate_snapshots VALUES(?1,?2,2,?3,?4)",
+        "INSERT INTO candidate_snapshots VALUES(?1,?2,3,?3,?4)",
         params![key, snapshot.generation, documents, postings],
     )
     .map_err(Error::io)?;
@@ -110,7 +110,7 @@ pub(super) fn header_valid(tx: &Transaction<'_>, key: &str, generation: &str) ->
     let Some((stored, version, documents, postings)) = header else {
         return Ok(false);
     };
-    if version != 2 || stored != generation {
+    if version != 3 || stored != generation {
         return Err(corrupt());
     }
     let (actual_docs, actual_postings, concepts): (usize,usize,usize) = tx.query_row(
@@ -134,7 +134,7 @@ pub(super) fn verify_document(
     raw: &str,
     hash: &str,
 ) -> Result<()> {
-    if okf_core::reserved(path) {
+    if okf_core::classify(path, raw)?.is_none() {
         return Ok(());
     }
     let (expected_metadata, expected_grams) = candidate_data(path, raw)?;
@@ -196,12 +196,15 @@ pub(super) fn select(
     }
     let (lower, upper) = directory_bounds(request.filter.directory.as_deref())?;
     let mut rows_read = 0;
+    // Reserve one metadata read per enumerated path. Otherwise a dense posting
+    // list can consume the entire budget before any evidence is inspected.
+    let enumeration_limit = request.row_limit / 2;
     let mut complete = true;
     let tokens: BTreeSet<_> = request.terms.iter().flat_map(|t| trigrams(t)).collect();
     let mut paths: Option<BTreeSet<String>> = None;
     for token in &tokens {
         request.control.check()?;
-        let remaining = request.row_limit.saturating_sub(rows_read);
+        let remaining = enumeration_limit.saturating_sub(rows_read);
         if remaining == 0 {
             complete = false;
             break;
@@ -219,6 +222,9 @@ pub(super) fn select(
             complete = false;
         }
         paths = Some(match paths {
+            // An incomplete posting prefix cannot prove that a previously
+            // selected path is absent. Keep that superset for raw verification.
+            Some(paths) if !complete => paths,
             Some(paths) => paths.intersection(&selected).cloned().collect(),
             None => selected,
         });
@@ -228,7 +234,7 @@ pub(super) fn select(
     }
     let mut paths = paths.unwrap_or_default();
     // Overflow documents are always included; short queries scan candidate metadata.
-    let remaining = request.row_limit.saturating_sub(rows_read);
+    let remaining = enumeration_limit.saturating_sub(rows_read);
     if remaining == 0 {
         complete = false;
     } else {
@@ -297,6 +303,7 @@ pub(super) fn select(
     request.control.check()?;
     Ok(Some(CandidateSelection {
         snapshot: Snapshot {
+            directories: None,
             generation: header.generation,
             upstream_revision: header.upstream_revision,
             checked_at: header.checked_at,
