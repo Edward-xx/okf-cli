@@ -72,6 +72,46 @@ fn value(output: &Output) -> Value {
 }
 
 #[test]
+fn log_code_examples_validate_and_sync_without_false_date_errors() {
+    for path in ["log.md", "services/log.md"] {
+        let f = Fixture::new();
+        let raw = "# Log\n## 2026-11-27\n\nDocumented a Markdown example:\n\n```markdown\n## Example heading\n```\n\n~~~markdown\n## Another example\n~~~\n";
+        let log = f.work.path().join("knowledge").join(path);
+        fs::write(&log, raw).unwrap();
+        f.bind();
+        for args in [vec!["validate", "book"], vec!["sync", "book"]] {
+            let out = f.run(&args);
+            assert_eq!(
+                out.status.code(),
+                Some(0),
+                "{path} {args:?}: {}",
+                String::from_utf8_lossy(&out.stdout)
+            );
+        }
+        let reference = format!("@book/{path}");
+        let indexed = f.run(&["read", &reference, "--indexed"]);
+        assert_eq!(indexed.status.code(), Some(0));
+        assert_eq!(value(&indexed)["data"]["document"]["text"], raw);
+        let generation = value(&indexed)["data"]["document"]["generation"].clone();
+
+        fs::write(&log, format!("{raw}\n## yesterday\n")).unwrap();
+        let invalid = f.run(&["validate", "book"]);
+        assert_eq!(invalid.status.code(), Some(1));
+        assert!(value(&invalid)["diagnostics"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|d| d["code"] == "INVALID_OKF"));
+        let sync = f.run(&["sync", "book"]);
+        assert_ne!(sync.status.code(), Some(0));
+        assert_eq!(value(&sync)["data"]["published"], false);
+        let retained = value(&f.run(&["read", &reference, "--indexed"]));
+        assert_eq!(retained["data"]["document"]["generation"], generation);
+        assert_eq!(retained["data"]["document"]["text"], raw);
+    }
+}
+
+#[test]
 fn v03_compatibility_live_indexed_and_offline() {
     let f = Fixture::new();
     let root = f.work.path().join("knowledge");
@@ -546,6 +586,44 @@ fn build_info_does_not_open_runtime_state() {
     let info = &value(&output)["data"];
     assert_eq!(info["version"], env!("CARGO_PKG_VERSION"));
     assert!(info["target"].as_str().unwrap().contains('-'));
+}
+
+#[cfg(windows)]
+#[test]
+fn windows_bundle_roots_hide_the_verbatim_prefix() {
+    const VERBATIM: &str = "\\\\?\\";
+    let f = Fixture::new();
+    f.bind();
+    let listed = value(&f.run(&["bundle", "list"]));
+    let root = listed["data"]["items"][0]["root"].as_str().unwrap();
+    assert!(!root.starts_with(VERBATIM), "{root}");
+
+    let out = f.run(&[
+        "--scope",
+        "user",
+        "bundle",
+        "add",
+        "ubook",
+        "--path",
+        "knowledge",
+    ]);
+    assert_eq!(out.status.code(), Some(0));
+    let added = value(&out)["data"]["bundle"]["root"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    assert!(!added.starts_with(VERBATIM), "{added}");
+    let shown = value(&f.run(&["--scope", "user", "bundle", "show", "ubook"]));
+    assert!(!shown["data"]["bundle"]["root"]
+        .as_str()
+        .unwrap()
+        .starts_with(VERBATIM));
+
+    let doctor = value(&f.run(&["doctor"]));
+    assert!(!doctor["data"]["project"]
+        .as_str()
+        .unwrap()
+        .starts_with(VERBATIM));
 }
 
 #[test]

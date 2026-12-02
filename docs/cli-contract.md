@@ -1,6 +1,6 @@
 # CLI 使用与校验参考
 
-本页供 CLI 使用者和 Agent 查询命令、响应语义及 OKF 格式校验规则。二进制名称为 `okf`，发行包名称为 `okf-cli`。安装和入门见 [README](../README.md)，后续功能见 [实施计划](architecture.md#实施计划)。
+本页供 CLI 使用者和 Agent 查询命令、响应语义及 OKF 格式校验规则。二进制名称为 `okf`，发行包名称为 `okf-cli`。安装和入门见 [README](../README.md)，设计与实现边界见 [架构文档](architecture.md)。
 
 常用定位：[命令](#命令) · [预算与分页](#预算与分页) · [Git](#git-远端与缓存) · [搜索](#搜索与生命周期) · [JSON 响应](#json-响应) · [退出码](#退出码) · [OKF 检查矩阵](#okf-检查矩阵)。
 
@@ -282,6 +282,8 @@ Schema 只检查字段结构，不能比较字节区间端点、证明引用目�
 
 文件系统读取视图为 `observed`，上游修订为 null；Git 视图为 `snapshot`，`upstream_revision` 是完整 commit ID。Git 原文、卡片与 cursor 均携带或绑定提交。`metadata` 覆盖状态必须结合 `coverage.scope` 解读：单文件、单目录与全知识包扫描不是同一范围。实时命令的 `body`、`graph` 是保守覆盖声明；索引的完整正文覆盖仅描述已发布的索引版本。
 
+Windows 上响应中的绝对路径使用普通盘符形式，不包含 `\\?\` 逐字前缀；超过 240 字符的路径保留前缀以支持长路径。绑定的存储形式不因此改变。
+
 `page.total` 可以为 null；`has_more=false` 只说明该操作没有续页，不证明全库扫描完整。卡片返回也不意味着 Agent 已读取正文。
 
 `diagnostics[].severity` 为 `error` 或 `warning`。元数据及正文警告的 `path` 为完整文件引用，如 `@handbook/services/auth.md`；元数据的 `field` 为 frontmatter 的 JSON Pointer，如 `/verified/0/at`。正文、操作或文档级诊断的 `field` 为 null，包括截断提示。默认情况下，警告不改变执行状态或元数据覆盖；显式启用质量门槛时按下文规则判定退出码。诊断条数规则见 [诊断上限](#诊断上限)。
@@ -349,7 +351,7 @@ Agent 应读取稳定的诊断 code，避免匹配错误文本；只引用实际
 | 检查对象 | 规则与规范依据 | 诊断 code | 级别 |
 | --- | --- | --- | --- |
 | 概念结构 | UTF-8、可解析的 YAML mapping、非空字符串 `type`；§4、§11 | `INVALID_OKF` | error |
-| 保留文件 | 根索引允许 `okf_version`、`title`、`description`、`license` 与扩展元数据；子目录索引和日志不带 frontmatter；日志日期标题为有效的 `YYYY-MM-DD`；§8、§9 | `INVALID_OKF` | error |
+| 保留文件 | 根索引允许 `okf_version`、`title`、`description`、`license` 与扩展元数据；子目录索引和日志不带 frontmatter；日志日期标题为有效的 `YYYY-MM-DD`，代码示例中的标题文本不作为日期检查；§8、§9 | `INVALID_OKF` | error |
 | `title`、`description`、`resource` | 出现时为字符串；§4.1 | `INVALID_METADATA_TYPE` | warning |
 | `tags` | 接受单个字符串或字符串列表，定位到无效元素；§4.1 | `INVALID_METADATA_TYPE` | warning |
 | `generated` | 出现时为对象，`by` 为非空 Actor；`at` 可省略，出现时检查时间；§5.2、§7 | 类型、必填字段、Actor 或时间诊断 | warning |
@@ -457,17 +459,11 @@ result = 1 + 1
 
 元数据和正文的警告上限分别计数；截断提示不占各自的 64 条限额。整个响应还受输出字节上限约束，`validate` 的预算字段与检查完整性见 [CLI 参考](cli-contract.md#故障与覆盖)。
 
-### 范围与验证
+### 检查覆盖边界
 
 扫描未完成时不推断目标缺失；文件读取失败或正文诊断截断使链接检查完整性为 false。链接检查阶段取消也保留已完成的元数据覆盖。尚未覆盖的能力见 [已知边界](architecture.md#已知边界)。
 
-[固定样例](../crates/okf-core/tests/fixtures/metadata-cases.json) 记录规范版本、输入元数据、预期诊断和派生结果。元数据验证应覆盖字段形状、单对象与列表等价、时区与到期边界，以及警告与结构错误并存。
-
-[正文测试](../crates/okf-core/tests/markdown.rs) 覆盖路径解析、引用式链接、代码排除与来源 ID 关联。CLI 验收还应检查文件与目录类型、混合警告共用上限、扫描及链接检查阶段取消，以及分页中的诊断位置始终相对于原文件。读取前后核对源文件字节与哈希。
-
-[计算合同样例](../crates/okf-core/tests/fixtures/computation-cases.json) 覆盖合同字段、未知 runtime、零参数、内联与文件形式、章节边界、标题可见文本及空正文定位。核对各消费命令返回相同诊断，且警告不影响消费、元数据覆盖和原文字节；正文与元数据警告分别验证共享上限。
-
-可使用 [okf-skills 校验器](https://github.com/scaccogatto/okf-skills/blob/49f8fb4987989b7a443ce278c6aa68ba0493b51f/skills/validate/scripts/okf_validate.py) 交叉核对默认模式下的结构合规结果。参考工具会提示部分推荐字段缺失，并采用不同的时间、来源和链接建议策略；本项目的警告策略以本矩阵为准，不要求警告条数一致。
+开发回归与固定样例的检查入口见 [验证方法](verification.md#验证入口)。
 
 ### 可选附件与锚点检查
 
