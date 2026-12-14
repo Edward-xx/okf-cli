@@ -458,6 +458,13 @@ impl App<'_> {
         filter: &crate::SearchFilter,
     ) -> Result<Response> {
         filter.validate()?;
+        if filter.evidence {
+            return Err(Error::new(
+                "INVALID_ARGUMENT",
+                "evidence disclosure requires indexed search",
+                2,
+            ));
+        }
         if filter.candidate_budget.is_some() || filter.lexical {
             return Err(Error::new(
                 "INVALID_ARGUMENT",

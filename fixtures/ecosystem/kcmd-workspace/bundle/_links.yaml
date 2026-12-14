@@ -1,0 +1,9 @@
+# Synthetic contract fixture using the pinned kcmd link shape.
+links:
+  - id: example-definition
+    type: definition
+    entries: [entry, extension]
+    aspects:
+      example.global.note:
+        data:
+          text: sidecaronlymarker

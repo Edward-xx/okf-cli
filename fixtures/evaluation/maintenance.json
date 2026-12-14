@@ -1,0 +1,21 @@
+{
+  "description": "Synthetic review-and-retrieval mechanism check. Held-out queries are never supplied to the proposal generator; no model answer-quality claim.",
+  "documents": {
+    "credential.md": "---\ntype: Playbook\ntitle: Credential renewal\n---\n# Procedure\nUse the renewal endpoint to obtain replacement credentials.\n",
+    "password.md": "---\ntype: Playbook\ntitle: Password recovery\n---\n# Procedure\nUse the recovery channel to authenticate the owner.\n",
+    "archive.md": "---\ntype: Note\ntitle: Retired policy\nstatus: deprecated\nstale_after: 2000-01-01T00:00:00Z\n---\nArchived policy [missing reference](absent.md).\n"
+  },
+  "discovery": [
+    {"episode": "renewal-terminology", "queries": ["refreshToken", "credential renewal"]},
+    {"episode": "recovery-terminology", "queries": ["reset_secret", "password recovery"]},
+    {"episode": "archive-review", "queries": ["retired policy"]}
+  ],
+  "held_out": [
+    {"id": "renewal-variant", "query": "refresh_token procedure", "expected": "credential.md"},
+    {"id": "recovery-variant", "query": "secret reset instructions", "expected": "password.md"},
+    {"id": "renewal-control", "query": "credential renewal", "expected": "credential.md"},
+    {"id": "recovery-control", "query": "password recovery", "expected": "password.md"},
+    {"id": "negative-garden", "query": "garden orchard", "expected": null},
+    {"id": "negative-space", "query": "planet orbit", "expected": null}
+  ]
+}

@@ -507,5 +507,371 @@
         "sha256": "22e281e4249569447bc00eafd5cd2d0921a5c81b842f8f1c44447d33ec7b6b84"
       }
     ]
+  },
+  {
+    "name": "compiler",
+    "repository": "https://github.com/GoogleCloudPlatform/knowledge-compiler",
+    "commit": "434e5a23054319286d79ead45ee32e511c7749ba",
+    "bundle": "examples/starter-vault",
+    "licenses": [
+      "LICENSE"
+    ],
+    "spec": "README.md",
+    "track": false,
+    "profile": "knowledge-compiler-v1.3.0",
+    "references": [
+      "README.md",
+      "STABILITY.md"
+    ],
+    "license": "Apache-2.0",
+    "fixture_kind": "upstream-example",
+    "files": [
+      {
+        "path": "compiler/LICENSE",
+        "source_path": "LICENSE",
+        "git_blob": "d645695673349e3947e8e5ae42332d0ac3164cd7",
+        "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+      },
+      {
+        "path": "compiler/README.md",
+        "source_path": "README.md",
+        "git_blob": "16298565571b3ce9fb1c6fdde3cbb9fac10a54da",
+        "sha256": "c305beb5ee2fee9ebb615ea16d7fb4e4e2f2a9928cca2dadd6718eadce87a99b"
+      },
+      {
+        "path": "compiler/STABILITY.md",
+        "source_path": "STABILITY.md",
+        "git_blob": "65d81a436272ba4ba7ca05c40d92ecc2a6d593ef",
+        "sha256": "e71b789a3a899f968b9d3de812b96cc31bb4a39ab550bfebe0107dee0554db06"
+      },
+      {
+        "path": "compiler/bundle/index.md",
+        "source_path": "examples/starter-vault/index.md",
+        "git_blob": "531529f1b1fb2a288ec370b92f6fefd71b294b4f",
+        "sha256": "e699f9848bb647ce0e7753a9b363f7bc166d631cd41a7e4b31c53d0cb01eb634"
+      },
+      {
+        "path": "compiler/bundle/log.md",
+        "source_path": "examples/starter-vault/log.md",
+        "git_blob": "8bd0d56385cc4ec2f06789f5a7f67ef40247d382",
+        "sha256": "572aecfc4e98cde070b6b41c4c09c2faab5dae376a11b3ff1a3d89b7063313ce"
+      },
+      {
+        "path": "compiler/bundle/purpose.md",
+        "source_path": "examples/starter-vault/purpose.md",
+        "git_blob": "3d35bfe2327bc9c7646b2c7317af032b7462cb03",
+        "sha256": "50939ef520d35b08db595a9f897e15d95915e087ea96cbcfc9641f9c24998f07"
+      },
+      {
+        "path": "compiler/bundle/raw/bigquery-governance-notes.md",
+        "source_path": "examples/starter-vault/raw/bigquery-governance-notes.md",
+        "git_blob": "4cd197c5df59a1586ecee8312c68a1dcbfde4493",
+        "sha256": "f34fad4a5767e9ee21a0cb2f003060dcf6d3ad4e36c3e7e43148ddee26fb45f6"
+      },
+      {
+        "path": "compiler/bundle/raw/event-analytics-design-brief.md",
+        "source_path": "examples/starter-vault/raw/event-analytics-design-brief.md",
+        "git_blob": "dcbc5d7d093daad1fbfe8bbe880e1a2348432291",
+        "sha256": "de7795d98ba229a0fb149adc493fcda9b3b82279738ed871bfbe08f40d4d6c23"
+      },
+      {
+        "path": "compiler/bundle/wiki/concepts/BigQuery Partition Pruning Check.md",
+        "source_path": "examples/starter-vault/wiki/concepts/BigQuery Partition Pruning Check.md",
+        "git_blob": "3c88a922629f2f33435beeeab98483291d51d7c9",
+        "sha256": "3b21dc2a59e0537c3fa37febe90771c4d8ae6bee8accc81461d763172255135c"
+      },
+      {
+        "path": "compiler/bundle/wiki/concepts/BigQuery Partitioning and Clustering.md",
+        "source_path": "examples/starter-vault/wiki/concepts/BigQuery Partitioning and Clustering.md",
+        "git_blob": "43c21f515e7de925f690c1cb658b08f54e49eea4",
+        "sha256": "4befda967239f1f81ea9a8e186f64781b07a30cdc97d443ca09c3cd56bb3a51d"
+      },
+      {
+        "path": "compiler/bundle/wiki/concepts/Cloud Run Serverless Containers.md",
+        "source_path": "examples/starter-vault/wiki/concepts/Cloud Run Serverless Containers.md",
+        "git_blob": "0ba4810351c88179b095abc3235528795d4f67be",
+        "sha256": "5c5e1a1020a208d9caf926861c765f52a9a408d78c31ecdf660088d9395d1c89"
+      },
+      {
+        "path": "compiler/bundle/wiki/concepts/Event-Driven PubSub Pipelines.md",
+        "source_path": "examples/starter-vault/wiki/concepts/Event-Driven PubSub Pipelines.md",
+        "git_blob": "3a218ee128eec689190e7d74f224fd5b45ef7532",
+        "sha256": "95931f4012058d7dfcda5a8fb35a2178266f8f4a27c76e744d4431dc24fb3f63"
+      },
+      {
+        "path": "compiler/bundle/wiki/concepts/GKE Autopilot.md",
+        "source_path": "examples/starter-vault/wiki/concepts/GKE Autopilot.md",
+        "git_blob": "7612447780ca3ca609454baa30ccb7a6702cc9e1",
+        "sha256": "dd52339a7b94cf1cadf2bb97c914b36bf6196c3984f40f7eb0a32fee35102e3e"
+      },
+      {
+        "path": "compiler/bundle/wiki/concepts/Legacy Unpartitioned Daily Batch Table.md",
+        "source_path": "examples/starter-vault/wiki/concepts/Legacy Unpartitioned Daily Batch Table.md",
+        "git_blob": "bdfe2c07118e5cd6bcb1d79851aa062180db5c12",
+        "sha256": "939648b8d4f1fbc10d3d0b17c864b2222c2b87816ecfdb16db397c6b4d5c264a"
+      },
+      {
+        "path": "compiler/bundle/wiki/concepts/Workload Identity Federation.md",
+        "source_path": "examples/starter-vault/wiki/concepts/Workload Identity Federation.md",
+        "git_blob": "4fa3db2f548f40b0f9e905ea1df4450633f9d173",
+        "sha256": "bd6872d7e25b2996548163f5512171cde3e9ca775b88be7386932990fb187a39"
+      },
+      {
+        "path": "compiler/bundle/wiki/concepts/index.md",
+        "source_path": "examples/starter-vault/wiki/concepts/index.md",
+        "git_blob": "f9021a7d9cc9d04cc48bb109f309adc985d0f927",
+        "sha256": "df9f638c3ed4cbae9cc0a7721d6fa039faed292a1a3e309b706b84769f0fa239"
+      },
+      {
+        "path": "compiler/bundle/wiki/entities/BigQuery.md",
+        "source_path": "examples/starter-vault/wiki/entities/BigQuery.md",
+        "git_blob": "3e269bbe285b77458533a6026e802763b1f4395b",
+        "sha256": "0cd7f0eb9ec74782a28ea50e74cb32a2d4ff711b9c5f0399265b23625bdf142c"
+      },
+      {
+        "path": "compiler/bundle/wiki/entities/Cloud PubSub.md",
+        "source_path": "examples/starter-vault/wiki/entities/Cloud PubSub.md",
+        "git_blob": "00770d5118363ef32f90e05577e0bf61f255c7ae",
+        "sha256": "7f201f97619b1d72c1cfba9e43cb7c95a6dff8f8e4570c34d0ed6f5aa143ddab"
+      },
+      {
+        "path": "compiler/bundle/wiki/entities/Cloud Run.md",
+        "source_path": "examples/starter-vault/wiki/entities/Cloud Run.md",
+        "git_blob": "db0f923e4ed679efe594a0da7469e15985f56e87",
+        "sha256": "228c9468f7ce3cbeaa761fa879fc221e2664b8d29fa62548ccb28b817beedafc"
+      },
+      {
+        "path": "compiler/bundle/wiki/entities/Cloud SQL for PostgreSQL.md",
+        "source_path": "examples/starter-vault/wiki/entities/Cloud SQL for PostgreSQL.md",
+        "git_blob": "7a0856ef7d38122f372688074a7af694715c9f1f",
+        "sha256": "11fefcb3a245d3bd80868110521cc8ae341595a802546ca56222e1f029cf280a"
+      },
+      {
+        "path": "compiler/bundle/wiki/entities/Google Kubernetes Engine.md",
+        "source_path": "examples/starter-vault/wiki/entities/Google Kubernetes Engine.md",
+        "git_blob": "fce35d3a26a66a73475b47232e4a5b2209fbcec1",
+        "sha256": "95914f16d7abe64ed4966c077d9505263e0b6f07c3d350a89d770e414c826076"
+      },
+      {
+        "path": "compiler/bundle/wiki/entities/index.md",
+        "source_path": "examples/starter-vault/wiki/entities/index.md",
+        "git_blob": "ba2b7bd4cad1f7583cd83c2bfc508a1d2b901254",
+        "sha256": "3365e9b4a156bf2e41bd02a06ae430cc1ab796afaaa34393f9412d7828d422b0"
+      },
+      {
+        "path": "compiler/bundle/wiki/index.md",
+        "source_path": "examples/starter-vault/wiki/index.md",
+        "git_blob": "db2e5cd52df7f89bb6c14d81375f2227a260e768",
+        "sha256": "1e02eaa7147632d9ff0a47b8898d0ff763b69aa72e8c39686edd6815fe563a95"
+      },
+      {
+        "path": "compiler/bundle/wiki/patterns/Idempotent Event Consumer and Dead-Letter Queue.md",
+        "source_path": "examples/starter-vault/wiki/patterns/Idempotent Event Consumer and Dead-Letter Queue.md",
+        "git_blob": "bb9cf33695d7cedc01ef76552ad578659a877389",
+        "sha256": "79557524c973d49c2587bea8511cfa2f6a0f76bd0bd614514a4da4bd513f3406"
+      },
+      {
+        "path": "compiler/bundle/wiki/patterns/OpenTelemetry Trace Propagation Across Services.md",
+        "source_path": "examples/starter-vault/wiki/patterns/OpenTelemetry Trace Propagation Across Services.md",
+        "git_blob": "442a818788ad18c96b920509de070b9caff50426",
+        "sha256": "c8501916e5e8f6a6ae6747f43a5bd14b7831ef132596a4d629a3da6ed088e5ff"
+      },
+      {
+        "path": "compiler/bundle/wiki/patterns/Partition Filter Enforcement Guardrail.md",
+        "source_path": "examples/starter-vault/wiki/patterns/Partition Filter Enforcement Guardrail.md",
+        "git_blob": "0ec38f541ccf2d208d9978d61d448188d04540fc",
+        "sha256": "b29dad09e35e6db91a8ceeed5a88a042e9d47c9eb732a308dd6eecb3068023e0"
+      },
+      {
+        "path": "compiler/bundle/wiki/patterns/Revision Traffic Splitting and Canary Rollback.md",
+        "source_path": "examples/starter-vault/wiki/patterns/Revision Traffic Splitting and Canary Rollback.md",
+        "git_blob": "0c16de6450cdaca9cb6fd512a0804bb5ffa376c7",
+        "sha256": "4f681d793f2ca7dfecb1f18feb5ad47f21150f9e0023cabddab086e22692f3d4"
+      },
+      {
+        "path": "compiler/bundle/wiki/patterns/index.md",
+        "source_path": "examples/starter-vault/wiki/patterns/index.md",
+        "git_blob": "b57a9d46ef858b152df7d703cd11183b7a1274f0",
+        "sha256": "001bde939ff8172f5146a650c63bcd953e6342d6cc015bf3bd87921831d47c1c"
+      },
+      {
+        "path": "compiler/bundle/wiki/sources/BigQuery Governance Notes Summary.md",
+        "source_path": "examples/starter-vault/wiki/sources/BigQuery Governance Notes Summary.md",
+        "git_blob": "722338631bd4e774fd8e161a5476afe3118d3b05",
+        "sha256": "5698ce513360842508459c594fba7e0ce6017dd9d00e0dcdef84529c979b53fd"
+      },
+      {
+        "path": "compiler/bundle/wiki/sources/Event Analytics Design Brief Summary.md",
+        "source_path": "examples/starter-vault/wiki/sources/Event Analytics Design Brief Summary.md",
+        "git_blob": "8fd66309347213ba3b06f47df552fc206fda96d6",
+        "sha256": "6c8fbfff7b1314726e76e1d389fbb10701fa2a2a9a8090f973731cb1c53468aa"
+      },
+      {
+        "path": "compiler/bundle/wiki/sources/index.md",
+        "source_path": "examples/starter-vault/wiki/sources/index.md",
+        "git_blob": "a5990707d8633540fb26e4739ecfc982fe903505",
+        "sha256": "958e54818ba790e0ff9486ede89b6e33827f2b97aaa8d58b1c159e2e4f271a47"
+      },
+      {
+        "path": "compiler/bundle/wiki/synthesis/Cloud Run vs GKE Autopilot Decision Matrix.md",
+        "source_path": "examples/starter-vault/wiki/synthesis/Cloud Run vs GKE Autopilot Decision Matrix.md",
+        "git_blob": "2fd83f438374cb824f7e410bb8d62588a3adb2e9",
+        "sha256": "3e7454a138aa2101e1a05d92e4cbeae57d74a44b98187747934a751b4ea7069c"
+      },
+      {
+        "path": "compiler/bundle/wiki/synthesis/Google Cloud Serverless Analytics Reference.md",
+        "source_path": "examples/starter-vault/wiki/synthesis/Google Cloud Serverless Analytics Reference.md",
+        "git_blob": "aa469554250bf799f8982d3e7389b98a9b27aaf5",
+        "sha256": "cf95e2717da33d29434d906cb92b724e75de2ce96b96ed3edce94e9ea4f2a546"
+      },
+      {
+        "path": "compiler/bundle/wiki/synthesis/Production Readiness and Observability Checklist.md",
+        "source_path": "examples/starter-vault/wiki/synthesis/Production Readiness and Observability Checklist.md",
+        "git_blob": "9650125f560df3b24dee5bd75282331c79c31de2",
+        "sha256": "92fac1bf645c5e01d69e685561168387a4c7f842cd751672fa5fa332fdad24c2"
+      },
+      {
+        "path": "compiler/bundle/wiki/synthesis/index.md",
+        "source_path": "examples/starter-vault/wiki/synthesis/index.md",
+        "git_blob": "580bda9607ba7de5d5db2be580ebffd550f31641",
+        "sha256": "65db2e677e36797607ab22514b7d270827e867032ddc1a1c62bdfe7fa5e1581b"
+      }
+    ]
+  },
+  {
+    "name": "kcmd",
+    "repository": "https://github.com/GoogleCloudPlatform/knowledge-catalog",
+    "commit": "584bf47192d3e38a312a15d8627f107c86ebf570",
+    "bundle": "toolbox/mdcode/demo/okf/catalog",
+    "licenses": [
+      "LICENSE.md",
+      "toolbox/mdcode/LICENSE"
+    ],
+    "spec": "toolbox/mdcode/docs/concept.md",
+    "track": false,
+    "profile": "kcmd-demo",
+    "references": [
+      "toolbox/mdcode/docs/concept.md",
+      "toolbox/mdcode/src/libts/okf/links.ts",
+      "toolbox/mdcode/src/libts/okf/concept.ts"
+    ],
+    "license": "Apache-2.0",
+    "fixture_kind": "upstream-example",
+    "files": [
+      {
+        "path": "kcmd/LICENSE.md",
+        "source_path": "LICENSE.md",
+        "git_blob": "6b0b1270ff0ca8f03867efcd09ba6ddb6392b1e1",
+        "sha256": "8c6db340475136df3c1201d458fa5755698eace76e510471ecc9d857d6083dac"
+      },
+      {
+        "path": "kcmd/toolbox/mdcode/LICENSE",
+        "source_path": "toolbox/mdcode/LICENSE",
+        "git_blob": "6b0b1270ff0ca8f03867efcd09ba6ddb6392b1e1",
+        "sha256": "8c6db340475136df3c1201d458fa5755698eace76e510471ecc9d857d6083dac"
+      },
+      {
+        "path": "kcmd/bundle/datasets/ga4_obfuscated_sample_ecommerce.md",
+        "source_path": "toolbox/mdcode/demo/okf/catalog/datasets/ga4_obfuscated_sample_ecommerce.md",
+        "git_blob": "e697f5e66c5c38733a42dc03fda859fb75ff036b",
+        "sha256": "04a6a1807d09e945cc1f8bf1f62a381e2ebd05f83eb9de6da0ff9fbdbef3e210"
+      },
+      {
+        "path": "kcmd/bundle/datasets/index.md",
+        "source_path": "toolbox/mdcode/demo/okf/catalog/datasets/index.md",
+        "git_blob": "c421b50a99d4f3c651484021b8e925d95f22f078",
+        "sha256": "f1fd3a751ee6dc68a7691ab59c9150848ebdfc6a49a2353dba8e3b8fac09bf9f"
+      },
+      {
+        "path": "kcmd/bundle/index.md",
+        "source_path": "toolbox/mdcode/demo/okf/catalog/index.md",
+        "git_blob": "fdf902a587041ada946039cf611b85765495a3bd",
+        "sha256": "d6eed548e707e356ea12bc4d8fb797a0669ba4f570eff8530f32bf56d8867f28"
+      },
+      {
+        "path": "kcmd/bundle/references/index.md",
+        "source_path": "toolbox/mdcode/demo/okf/catalog/references/index.md",
+        "git_blob": "0a47c18ae5bc305cd937a1a5ca21154d4bd50426",
+        "sha256": "085edc6e6ea8998bb1ea0d63e36041196a78e89aa685b7315165f6a1c9ccf817"
+      },
+      {
+        "path": "kcmd/bundle/references/metrics/acquired_users.md",
+        "source_path": "toolbox/mdcode/demo/okf/catalog/references/metrics/acquired_users.md",
+        "git_blob": "d9ba4dddac905ace717c076c61a2912c37528374",
+        "sha256": "6a581500304bd52007cce28849f0d4b5ec1374577b384525ec1d4b7578bdcdae"
+      },
+      {
+        "path": "kcmd/bundle/references/metrics/frequently_active_users.md",
+        "source_path": "toolbox/mdcode/demo/okf/catalog/references/metrics/frequently_active_users.md",
+        "git_blob": "91e3a727e8819e438cc67f69a09b18b7f8fef4a9",
+        "sha256": "549af3a04c9bcf96fb978e13026d3b2b5e56542e9a224ada08a95094805717ba"
+      },
+      {
+        "path": "kcmd/bundle/references/metrics/google_acquired_cohorts.md",
+        "source_path": "toolbox/mdcode/demo/okf/catalog/references/metrics/google_acquired_cohorts.md",
+        "git_blob": "35c55c2da2b2b80e66c1933a22b0eb3a024234b8",
+        "sha256": "4d75e5d522339998514d8ed634d400179ad8e6e4d842e6f2502cfca7def85ccb"
+      },
+      {
+        "path": "kcmd/bundle/references/metrics/highly_active_users.md",
+        "source_path": "toolbox/mdcode/demo/okf/catalog/references/metrics/highly_active_users.md",
+        "git_blob": "d17d6bd17bcfac2b03531ab7f71d5998f2cb0732",
+        "sha256": "65af7a0063e775fb27eab8647389d2e7ada988be9af3687cfff309b695c3e4a9"
+      },
+      {
+        "path": "kcmd/bundle/references/metrics/index.md",
+        "source_path": "toolbox/mdcode/demo/okf/catalog/references/metrics/index.md",
+        "git_blob": "02da1c2f6a3a3b4d55d3efa82dc88d9cb1cfdf58",
+        "sha256": "63dbfb6af5f8fa271af1a9cca602b8294419785708070507d7bb6a7e62973c6f"
+      },
+      {
+        "path": "kcmd/bundle/references/metrics/n_day_active_users.md",
+        "source_path": "toolbox/mdcode/demo/okf/catalog/references/metrics/n_day_active_users.md",
+        "git_blob": "8f1b947e17050c285324fa5e7ec64c46f4df69e0",
+        "sha256": "fa1a2f5d403d3ec7208331c48ef087d177cc07c6ed7fa8e8129945fdcdd8f5c0"
+      },
+      {
+        "path": "kcmd/bundle/references/metrics/n_day_inactive_users.md",
+        "source_path": "toolbox/mdcode/demo/okf/catalog/references/metrics/n_day_inactive_users.md",
+        "git_blob": "10b39b023dca166c72f2280c16339d96c04b507a",
+        "sha256": "42e3b05418a90c4570ac94f38fc9c9e39899aa2a1e129a61b97a105eac914ef1"
+      },
+      {
+        "path": "kcmd/bundle/references/metrics/purchasers.md",
+        "source_path": "toolbox/mdcode/demo/okf/catalog/references/metrics/purchasers.md",
+        "git_blob": "5b34c986a585da38a8f5ce30f834ddc2b1f3a74e",
+        "sha256": "999d9b5c5e21c90653d086b7c74e4e76e7958e86f83dfd8901ee200f77ba370f"
+      },
+      {
+        "path": "kcmd/bundle/tables/events_.md",
+        "source_path": "toolbox/mdcode/demo/okf/catalog/tables/events_.md",
+        "git_blob": "66388b65e64c9af0fc6ad71a8a26c31b552e16ee",
+        "sha256": "5c6ce8a35c34a485e92cf8063eb3f2ef92582495a1ed68155d77289a97c53f69"
+      },
+      {
+        "path": "kcmd/bundle/tables/index.md",
+        "source_path": "toolbox/mdcode/demo/okf/catalog/tables/index.md",
+        "git_blob": "19738e0d639aa5cd4128f494e5da151300120c61",
+        "sha256": "d04cb9006bfa76d27393d025750eb0b825f75d4f046c408a425504c9f6133e06"
+      },
+      {
+        "path": "kcmd/toolbox/mdcode/docs/concept.md",
+        "source_path": "toolbox/mdcode/docs/concept.md",
+        "git_blob": "2f8bcce4c53d2577062c0b6bd52abd9f8ec689a8",
+        "sha256": "3a8bfb350286b916ed25d9e4e86d271d5e4ffd4db0bd84390685ebeff5ce18ab"
+      },
+      {
+        "path": "kcmd/toolbox/mdcode/src/libts/okf/concept.ts",
+        "source_path": "toolbox/mdcode/src/libts/okf/concept.ts",
+        "git_blob": "95c09d7903c091c2aa68af50326004ed295f6894",
+        "sha256": "980a96d7ee27bf90e7dae61e91dc03e74b733f0949b293870279cc76951f4e71"
+      },
+      {
+        "path": "kcmd/toolbox/mdcode/src/libts/okf/links.ts",
+        "source_path": "toolbox/mdcode/src/libts/okf/links.ts",
+        "git_blob": "e9c033367a2c899ac05e4dc6a495bcc9264eb666",
+        "sha256": "503675045397339c7a1b6977fdf9df85f56bf48449cd6222d941ac1342426c29"
+      }
+    ]
   }
 ]

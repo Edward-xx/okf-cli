@@ -1,0 +1,246 @@
+{
+  "description": "Synthetic excerpt fact-range regression for issue #54. No model calls or production answer-quality claims. Facts include supporting source and lifecycle ranges; coverage scores disclosed text only, not card metadata.",
+  "baseline": {
+    "commit": "021f541",
+    "strategy": "first-hit single window, bm25-v1",
+    "note": "baseline_covered pins observed facts per task and mode; improvements are allowed, losses must be reported."
+  },
+  "documents": {
+    "late.md": "---\ntype: Reference\ntitle: Operations\n---\n# Overview\nRecovery is discussed in this guide.\n\n# Procedure\nRecovery requires rotating credentials before retrying the worker.\n",
+    "sections.md": "---\ntype: Reference\ntitle: Capacity\n---\n# Preconditions\nCapacity changes require a drained queue.\n\n# Exceptions\nCapacity changes are forbidden during reconciliation.\n",
+    "metadata.md": "---\ntype: Reference\ntitle: Retention\n---\n# Introduction\nThis page describes archival operations.\n\n# Rule\nDelete archived objects only after 90 days.\n",
+    "chinese.md": "---\ntype: Reference\ntitle: 恢复说明\n---\n# 背景\n认证失败时请阅读下面的说明。\n这是背景介绍，不含操作步骤。这是背景介绍，不含操作步骤。这是背景介绍，不含操作步骤。这是背景介绍，不含操作步骤。这是背景介绍，不含操作步骤。这是背景介绍，不含操作步骤。这是背景介绍，不含操作步骤。这是背景介绍，不含操作步骤。这是背景介绍，不含操作步骤。这是背景介绍，不含操作步骤。这是背景介绍，不含操作步骤。这是背景介绍，不含操作步骤。这是背景介绍，不含操作步骤。这是背景介绍，不含操作步骤。这是背景介绍，不含操作步骤。这是背景介绍，不含操作步骤。这是背景介绍，不含操作步骤。这是背景介绍，不含操作步骤。这是背景介绍，不含操作步骤。这是背景介绍，不含操作步骤。这是背景介绍，不含操作步骤。这是背景介绍，不含操作步骤。这是背景介绍，不含操作步骤。这是背景介绍，不含操作步骤。这是背景介绍，不含操作步骤。这是背景介绍，不含操作步骤。这是背景介绍，不含操作步骤。这是背景介绍，不含操作步骤。这是背景介绍，不含操作步骤。这是背景介绍，不含操作步骤。这是背景介绍，不含操作步骤。这是背景介绍，不含操作步骤。这是背景介绍，不含操作步骤。这是背景介绍，不含操作步骤。这是背景介绍，不含操作步骤。这是背景介绍，不含操作步骤。这是背景介绍，不含操作步骤。这是背景介绍，不含操作步骤。这是背景介绍，不含操作步骤。这是背景介绍，不含操作步骤。这是背景介绍，不含操作步骤。这是背景介绍，不含操作步骤。这是背景介绍，不含操作步骤。这是背景介绍，不含操作步骤。这是背景介绍，不含操作步骤。这是背景介绍，不含操作步骤。这是背景介绍，不含操作步骤。这是背景介绍，不含操作步骤。这是背景介绍，不含操作步骤。这是背景介绍，不含操作步骤。这是背景介绍，不含操作步骤。这是背景介绍，不含操作步骤。这是背景介绍，不含操作步骤。这是背景介绍，不含操作步骤。这是背景介绍，不含操作步骤。这是背景介绍，不含操作步骤。这是背景介绍，不含操作步骤。这是背景介绍，不含操作步骤。这是背景介绍，不含操作步骤。这是背景介绍，不含操作步骤。这是背景介绍，不含操作步骤。这是背景介绍，不含操作步骤。这是背景介绍，不含操作步骤。这是背景介绍，不含操作步骤。这是背景介绍，不含操作步骤。这是背景介绍，不含操作步骤。这是背景介绍，不含操作步骤。这是背景介绍，不含操作步骤。这是背景介绍，不含操作步骤。这是背景介绍，不含操作步骤。这是背景介绍，不含操作步骤。这是背景介绍，不含操作步骤。这是背景介绍，不含操作步骤。这是背景介绍，不含操作步骤。这是背景介绍，不含操作步骤。这是背景介绍，不含操作步骤。这是背景介绍，不含操作步骤。这是背景介绍，不含操作步骤。这是背景介绍，不含操作步骤。这是背景介绍，不含操作步骤。这是背景介绍，不含操作步骤。这是背景介绍，不含操作步骤。这是背景介绍，不含操作步骤。这是背景介绍，不含操作步骤。这是背景介绍，不含操作步骤。这是背景介绍，不含操作步骤。这是背景介绍，不含操作步骤。这是背景介绍，不含操作步骤。这是背景介绍，不含操作步骤。这是背景介绍，不含操作步骤。这是背景介绍，不含操作步骤。这是背景介绍，不含操作步骤。这是背景介绍，不含操作步骤。这是背景介绍，不含操作步骤。这是背景介绍，不含操作步骤。这是背景介绍，不含操作步骤。这是背景介绍，不含操作步骤。这是背景介绍，不含操作步骤。这是背景介绍，不含操作步骤。这是背景介绍，不含操作步骤。这是背景介绍，不含操作步骤。这是背景介绍，不含操作步骤。这是背景介绍，不含操作步骤。这是背景介绍，不含操作步骤。这是背景介绍，不含操作步骤。这是背景介绍，不含操作步骤。这是背景介绍，不含操作步骤。这是背景介绍，不含操作步骤。这是背景介绍，不含操作步骤。这是背景介绍，不含操作步骤。这是背景介绍，不含操作步骤。这是背景介绍，不含操作步骤。这是背景介绍，不含操作步骤。这是背景介绍，不含操作步骤。这是背景介绍，不含操作步骤。这是背景介绍，不含操作步骤。这是背景介绍，不含操作步骤。这是背景介绍，不含操作步骤。这是背景介绍，不含操作步骤。这是背景介绍，不含操作步骤。这是背景介绍，不含操作步骤。这是背景介绍，不含操作步骤。这是背景介绍，不含操作步骤。这是背景介绍，不含操作步骤。这是背景介绍，不含操作步骤。这是背景介绍，不含操作步骤。这是背景介绍，不含操作步骤。这是背景介绍，不含操作步骤。这是背景介绍，不含操作步骤。这是背景介绍，不含操作步骤。这是背景介绍，不含操作步骤。这是背景介绍，不含操作步骤。这是背景介绍，不含操作步骤。这是背景介绍，不含操作步骤。这是背景介绍，不含操作步骤。这是背景介绍，不含操作步骤。这是背景介绍，不含操作步骤。这是背景介绍，不含操作步骤。这是背景介绍，不含操作步骤。这是背景介绍，不含操作步骤。这是背景介绍，不含操作步骤。这是背景介绍，不含操作步骤。这是背景介绍，不含操作步骤。这是背景介绍，不含操作步骤。这是背景介绍，不含操作步骤。这是背景介绍，不含操作步骤。这是背景介绍，不含操作步骤。这是背景介绍，不含操作步骤。这是背景介绍，不含操作步骤。这是背景介绍，不含操作步骤。\n\n# 操作\n认证失败时，先刷新令牌，再检查客户端凭据。\n",
+    "footnote.md": "---\ntype: Reference\ntitle: Settlement\n---\n# Policy\nSettlement closes at noon.[^cutoff]\n\n# Notes\n[^cutoff]: Noon means 12:00 UTC on business days.\n",
+    "sources.md": "---\ntype: Reference\ntitle: Shipping\nsources:\n  - url: https://example.com/shipping-policy\n    description: Shipping policy\n---\n# Rule\nShipping requires a signed manifest.\n",
+    "unicode.md": "﻿---\r\ntype: Reference\r\ntitle: Symbols\r\n---\r\n# Mapping\r\nİ refreshToken requires AUTH_4032 clearance.\r\n",
+    "joint-a.md": "---\ntype: Reference\ntitle: Rollout start\n---\n# Start\nRollout requires an approved change ticket.\n",
+    "joint-b.md": "---\ntype: Reference\ntitle: Rollout finish\n---\n# Finish\nRollout must preserve the previous image for rollback.\n",
+    "current.md": "---\ntype: Reference\ntitle: Current quota\n---\n# Quota\nQuota is 40 requests per minute.\n",
+    "legacy.md": "---\ntype: Reference\ntitle: Legacy quota\nstatus: deprecated\n---\n# Quota\nQuota was 20 requests per minute.\n"
+  },
+  "tasks": [
+    {
+      "id": "late-key-evidence",
+      "query": "recovery credentials",
+      "facts": [
+        {
+          "id": "rotate-first",
+          "path": "late.md",
+          "text": "Recovery requires rotating credentials before retrying the worker.",
+          "byte_start": 103,
+          "byte_end": 169
+        }
+      ],
+      "baseline_covered": {
+        "search": [],
+        "context": []
+      }
+    },
+    {
+      "id": "cross-section-exception",
+      "query": "capacity",
+      "facts": [
+        {
+          "id": "drain",
+          "path": "sections.md",
+          "text": "Capacity changes require a drained queue.",
+          "byte_start": 56,
+          "byte_end": 97
+        },
+        {
+          "id": "exception",
+          "path": "sections.md",
+          "text": "Capacity changes are forbidden during reconciliation.",
+          "byte_start": 112,
+          "byte_end": 165
+        }
+      ],
+      "baseline_covered": {
+        "search": [
+          "drain"
+        ],
+        "context": [
+          "drain"
+        ]
+      }
+    },
+    {
+      "id": "metadata-only",
+      "query": "retention",
+      "facts": [
+        {
+          "id": "ninety-days",
+          "path": "metadata.md",
+          "text": "Delete archived objects only after 90 days.",
+          "byte_start": 105,
+          "byte_end": 148
+        }
+      ],
+      "baseline_covered": {
+        "search": [],
+        "context": []
+      }
+    },
+    {
+      "id": "long-chinese",
+      "query": "认证失败刷新令牌凭据",
+      "facts": [
+        {
+          "id": "refresh-then-check",
+          "path": "chinese.md",
+          "text": "认证失败时，先刷新令牌，再检查客户端凭据。",
+          "byte_start": 6407,
+          "byte_end": 6470
+        }
+      ],
+      "baseline_covered": {
+        "search": [],
+        "context": []
+      }
+    },
+    {
+      "id": "external-footnote",
+      "query": "settlement",
+      "facts": [
+        {
+          "id": "cutoff",
+          "path": "footnote.md",
+          "text": "Settlement closes at noon.[^cutoff]",
+          "byte_start": 51,
+          "byte_end": 86
+        },
+        {
+          "id": "timezone",
+          "path": "footnote.md",
+          "text": "[^cutoff]: Noon means 12:00 UTC on business days.",
+          "byte_start": 96,
+          "byte_end": 145
+        }
+      ],
+      "baseline_covered": {
+        "search": [
+          "cutoff"
+        ],
+        "context": [
+          "cutoff"
+        ]
+      }
+    },
+    {
+      "id": "frontmatter-source",
+      "query": "shipping",
+      "facts": [
+        {
+          "id": "manifest",
+          "path": "sources.md",
+          "text": "Shipping requires a signed manifest.",
+          "byte_start": 134,
+          "byte_end": 170
+        },
+        {
+          "id": "source",
+          "path": "sources.md",
+          "text": "https://example.com/shipping-policy",
+          "byte_start": 54,
+          "byte_end": 89
+        }
+      ],
+      "baseline_covered": {
+        "search": [
+          "manifest"
+        ],
+        "context": [
+          "manifest"
+        ]
+      }
+    },
+    {
+      "id": "unicode-identifier",
+      "query": "i̇ refresh_token AUTH_4032",
+      "facts": [
+        {
+          "id": "clearance",
+          "path": "unicode.md",
+          "text": "İ refreshToken requires AUTH_4032 clearance.",
+          "byte_start": 57,
+          "byte_end": 102
+        }
+      ],
+      "baseline_covered": {
+        "search": [
+          "clearance"
+        ],
+        "context": [
+          "clearance"
+        ]
+      }
+    },
+    {
+      "id": "multiple-documents",
+      "query": "rollout",
+      "facts": [
+        {
+          "id": "approval",
+          "path": "joint-a.md",
+          "text": "Rollout requires an approved change ticket.",
+          "byte_start": 53,
+          "byte_end": 96
+        },
+        {
+          "id": "rollback",
+          "path": "joint-b.md",
+          "text": "Rollout must preserve the previous image for rollback.",
+          "byte_start": 55,
+          "byte_end": 109
+        }
+      ],
+      "baseline_covered": {
+        "search": [
+          "approval",
+          "rollback"
+        ],
+        "context": [
+          "approval",
+          "rollback"
+        ]
+      }
+    },
+    {
+      "id": "conflicting-lifecycle",
+      "query": "quota",
+      "facts": [
+        {
+          "id": "current",
+          "path": "current.md",
+          "text": "Quota is 40 requests per minute.",
+          "byte_start": 53,
+          "byte_end": 85
+        },
+        {
+          "id": "legacy",
+          "path": "legacy.md",
+          "text": "Quota was 20 requests per minute.",
+          "byte_start": 71,
+          "byte_end": 104
+        },
+        {
+          "id": "deprecated",
+          "path": "legacy.md",
+          "text": "status: deprecated",
+          "byte_start": 40,
+          "byte_end": 58
+        }
+      ],
+      "baseline_covered": {
+        "search": [
+          "current",
+          "legacy"
+        ],
+        "context": [
+          "current",
+          "legacy"
+        ]
+      }
+    }
+  ]
+}

@@ -72,6 +72,528 @@ fn value(output: &Output) -> Value {
 }
 
 #[test]
+fn relation_context_is_opt_in_one_hop_and_keeps_original_evidence_and_status() {
+    let f = Fixture::new();
+    let raw = "---\ntype: Note\nstatus: deprecated\nsuperseded_by: new.md\nsources: [{resource: basis.md}]\n---\nneedle [definition](definition.md) [self](root.md) [missing](absent.md)\n";
+    for (path, text) in [
+        ("root.md", raw),
+        (
+            "definition.md",
+            "---\ntype: Note\n---\nDefinition [further](further.md).",
+        ),
+        ("basis.md", "---\ntype: Note\n---\nBasis."),
+        ("new.md", "---\ntype: Note\n---\nReplacement."),
+        (
+            "further.md",
+            "---\ntype: Note\n---\nSecond hop must stay undisclosed.",
+        ),
+    ] {
+        fs::write(f.work.path().join("knowledge").join(path), text).unwrap();
+    }
+    f.bind();
+    assert_eq!(f.run(&["sync", "book"]).status.code(), Some(0));
+    fs::rename(
+        f.work.path().join("knowledge"),
+        f.work.path().join("offline"),
+    )
+    .unwrap();
+    let base = [
+        "context",
+        "--query",
+        "needle",
+        "--bundle",
+        "book",
+        "--lexical",
+        "--as-of",
+        "2030-01-01T00:00:00Z",
+    ];
+    let direct = value(&f.run(&base));
+    assert!(direct["data"].get("related_items").is_none());
+    let mut args = base.to_vec();
+    args.extend(["--relations", "--evidence", "--lexical-index"]);
+    let response = value(&f.run(&args));
+    let item = &response["data"]["items"][0];
+    assert_eq!(item["status"], "deprecated");
+    assert_eq!(item["score"], direct["data"]["items"][0]["score"]);
+    assert_eq!(item["snippet"], direct["data"]["items"][0]["snippet"]);
+    let related = response["data"]["related_items"].as_array().unwrap();
+    assert!(!related.is_empty());
+    assert!(related
+        .iter()
+        .all(|r| r["ref"] != "@book/further" && r["ref"] != "@book/root"));
+    for related in related {
+        assert!(related.get("score").is_none());
+        assert_eq!(related["generation"], item["generation"]);
+        assert_eq!(
+            related["relation"]["evidence"]["content_sha256"],
+            okf_core::sha256(raw.as_bytes())
+        );
+        let snippet = &related["snippet"];
+        let raw = fs::read(
+            f.work
+                .path()
+                .join("offline")
+                .join(snippet["path"].as_str().unwrap()),
+        )
+        .unwrap();
+        assert_eq!(
+            &raw[snippet["byte_start"].as_u64().unwrap() as usize
+                ..snippet["byte_end"].as_u64().unwrap() as usize],
+            snippet["text"].as_str().unwrap().as_bytes()
+        );
+        assert_eq!(related["content_sha256"], okf_core::sha256(&raw));
+    }
+    assert!(response["diagnostics"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|d| d["code"] == "NON_CONCEPT_TARGET"));
+    assert_eq!(response["data"]["relation_expansion"]["complete"], false);
+    let used: usize = response["data"]["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .chain(related)
+        .map(|v| serde_json::to_vec(v).unwrap().len())
+        .sum();
+    assert_eq!(response["budget"]["content_bytes_used"], used);
+    assert!(used <= response["budget"]["content_bytes_limit"].as_u64().unwrap() as usize);
+    assert_eq!(
+        f.run(&[
+            "context",
+            "--query",
+            "needle",
+            "--bundle",
+            "book",
+            "--relations"
+        ])
+        .status
+        .code(),
+        Some(2)
+    );
+    assert_eq!(
+        f.run(&[
+            "search",
+            "needle",
+            "--bundle",
+            "book",
+            "--lexical",
+            "--relations"
+        ])
+        .status
+        .code(),
+        Some(2)
+    );
+}
+
+#[test]
+fn relation_context_pages_keep_bundle_identity_and_shared_budget() {
+    let f = Fixture::new();
+    for name in ["knowledge", "other"] {
+        fs::create_dir_all(f.work.path().join(name)).unwrap();
+        for i in 0..2 {
+            fs::write(
+                f.work.path().join(name).join(format!("root{i}.md")),
+                "---\ntype: Note\n---\nneedle [definition](def.md)",
+            )
+            .unwrap();
+        }
+        fs::write(
+            f.work.path().join(name).join("def.md"),
+            format!("---\ntype: Note\n---\nIndependent definition for {name}."),
+        )
+        .unwrap();
+    }
+    f.bind();
+    assert_eq!(
+        f.run(&["bundle", "add", "other", "--path", "other"])
+            .status
+            .code(),
+        Some(0)
+    );
+    for name in ["book", "other"] {
+        assert_eq!(f.run(&["sync", name]).status.code(), Some(0));
+    }
+    let base = [
+        "context",
+        "--query",
+        "needle",
+        "--bundle",
+        "book",
+        "--bundle",
+        "other",
+        "--lexical",
+        "--relations",
+        "--as-of",
+        "2030-01-01T00:00:00Z",
+    ];
+    let all = value(&f.run(&base));
+    assert_eq!(all["data"]["items"].as_array().unwrap().len(), 4);
+    assert_eq!(all["data"]["relation_expansion"]["roots_checked"], 3);
+    assert_eq!(all["data"]["relation_expansion"]["complete"], false);
+    let related = all["data"]["related_items"].as_array().unwrap();
+    assert!(related.iter().any(|r| r["ref"] == "@book/def"));
+    assert!(related.iter().any(|r| r["ref"] == "@other/def"));
+    let mut page_args = base.to_vec();
+    page_args.extend(["--limit", "1"]);
+    let first = value(&f.run(&page_args));
+    let token = first["page"]["next_cursor"].as_str().unwrap();
+    let mut next_args = base.to_vec();
+    next_args.extend(["--cursor", token, "--limit", "10"]);
+    let rest = value(&f.run(&next_args));
+    let mut items = first["data"]["items"].as_array().unwrap().clone();
+    items.extend(rest["data"]["items"].as_array().unwrap().clone());
+    assert_eq!(items, *all["data"]["items"].as_array().unwrap());
+    let without: Vec<_> = next_args
+        .iter()
+        .copied()
+        .filter(|s| *s != "--relations")
+        .collect();
+    assert_eq!(f.run(&without).status.code(), Some(2));
+    let budget = serde_json::to_vec(&first["data"]["items"][0])
+        .unwrap()
+        .len()
+        .to_string();
+    let mut tiny = page_args.clone();
+    tiny.extend(["--budget-bytes", &budget]);
+    let tiny = value(&f.run(&tiny));
+    assert_eq!(tiny["data"]["items"].as_array().unwrap().len(), 1);
+    assert!(tiny["data"]["related_items"].as_array().unwrap().is_empty());
+    assert_eq!(
+        tiny["data"]["relation_expansion"]["inventory_bytes_loaded"],
+        0
+    );
+}
+
+#[test]
+fn relation_context_reference_caps_do_not_claim_complete_graph_coverage() {
+    let f = Fixture::new();
+    fs::write(
+        f.work.path().join("knowledge/root.md"),
+        format!(
+            "---\ntype: Note\n---\nneedle {}",
+            "[definition](definition.md) ".repeat(270)
+        ),
+    )
+    .unwrap();
+    fs::write(
+        f.work.path().join("knowledge/definition.md"),
+        "---\ntype: Note\n---\nDefinition [cycle](root.md).",
+    )
+    .unwrap();
+    f.bind();
+    assert_eq!(f.run(&["sync", "book"]).status.code(), Some(0));
+    let response = value(&f.run(&[
+        "context",
+        "--query",
+        "needle",
+        "--bundle",
+        "book",
+        "--content",
+        "--relations",
+    ]));
+    assert_eq!(response["data"]["relation_expansion"]["complete"], false);
+    assert_eq!(response["data"]["relation_expansion"]["edges_returned"], 8);
+    assert_eq!(
+        response["data"]["related_items"].as_array().unwrap().len(),
+        1
+    );
+    assert!(response["diagnostics"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|d| d["code"] == "REFERENCE_LIMIT"));
+}
+
+#[test]
+fn evidence_is_opt_in_bounded_and_preserves_offline_multi_bundle_pages() {
+    let f = Fixture::new();
+    let raw = "\u{feff}---\r\ntype: Note\r\nsources: [{id: n, resource: 'https://example.com/policy'}]\r\n---\r\n# Rule\r\nQuota is 40.[^n]\r\n# Exception\r\nQuota is 20 during recovery.\r\n# Notes\r\n[^n]: Measured per minute.\r\n";
+    fs::write(f.work.path().join("knowledge/quota.md"), raw).unwrap();
+    fs::create_dir(f.work.path().join("other")).unwrap();
+    let other_raw = raw.replace("40", "80");
+    fs::write(f.work.path().join("other/quota.md"), &other_raw).unwrap();
+    f.bind();
+    assert_eq!(
+        f.run(&["bundle", "add", "other", "--path", "other"])
+            .status
+            .code(),
+        Some(0)
+    );
+    for name in ["book", "other"] {
+        assert_eq!(f.run(&["sync", name]).status.code(), Some(0));
+    }
+    for args in [
+        vec!["search", "quota", "--bundle", "book", "--evidence"],
+        vec![
+            "context",
+            "--query",
+            "quota",
+            "--bundle",
+            "book",
+            "--evidence",
+        ],
+        vec!["context", "--content", "--bundle", "book", "--evidence"],
+    ] {
+        assert_eq!(f.run(&args).status.code(), Some(2));
+    }
+    let base = value(&f.run(&[
+        "search",
+        "quota",
+        "--lexical",
+        "--bundle",
+        "book",
+        "--bundle",
+        "other",
+    ]));
+    assert!(base["data"]["items"][0].get("evidence").is_none());
+    fs::rename(
+        f.work.path().join("knowledge"),
+        f.work.path().join("offline"),
+    )
+    .unwrap();
+    fs::rename(
+        f.work.path().join("other"),
+        f.work.path().join("other-offline"),
+    )
+    .unwrap();
+    for command in [
+        vec!["search", "quota", "--lexical"],
+        vec!["context", "--query", "quota", "--content"],
+    ] {
+        let mut args = command.clone();
+        args.extend([
+            "--bundle",
+            "book",
+            "--bundle",
+            "other",
+            "--evidence",
+            "--limit",
+            "1",
+            "--budget-bytes",
+            "1",
+        ]);
+        let output = f.run(&args);
+        assert_eq!(output.status.code(), Some(7));
+        let tiny = value(&output);
+        let cursor = tiny["page"]["next_cursor"].as_str().unwrap();
+        let mut changed = command.clone();
+        changed.extend(["--bundle", "book", "--bundle", "other", "--cursor", cursor]);
+        assert_eq!(f.run(&changed).status.code(), Some(2));
+        let mut resumed = command;
+        resumed.extend([
+            "--bundle",
+            "book",
+            "--bundle",
+            "other",
+            "--evidence",
+            "--limit",
+            "5",
+            "--budget-bytes",
+            "16384",
+            "--cursor",
+            cursor,
+        ]);
+        let output = f.run(&resumed);
+        assert_eq!(output.status.code(), Some(0));
+        let response = value(&output);
+        let items = response["data"]["items"].as_array().unwrap();
+        assert_eq!(items.len(), 2);
+        let bytes: usize = items
+            .iter()
+            .map(|item| serde_json::to_vec(item).unwrap().len())
+            .sum();
+        assert_eq!(response["budget"]["content_bytes_used"], bytes);
+        for item in items {
+            let name = if item["ref"] == "@book/quota" {
+                "book"
+            } else {
+                "other"
+            };
+            let original = if name == "book" { raw } else { &other_raw };
+            let primary = &item["snippet"];
+            let start = primary["byte_start"].as_u64().unwrap() as usize;
+            let end = primary["byte_end"].as_u64().unwrap() as usize;
+            assert_eq!(primary["text"], &original[start..end]);
+            if name == "book" && response["command"] == "search" {
+                assert_eq!(primary, &base["data"]["items"][0]["snippet"]);
+                assert_eq!(item["score"], base["data"]["items"][0]["score"]);
+            }
+            let mut ranges = vec![(start, end)];
+            let evidence = &item["evidence"];
+            assert_eq!(evidence["sources_complete"], true);
+            let fragments = evidence["fragments"].as_array().unwrap();
+            for role in ["body", "footnote", "declared_sources"] {
+                assert!(fragments.iter().any(|fragment| fragment["role"] == role));
+            }
+            for fragment in fragments {
+                let start = fragment["byte_start"].as_u64().unwrap() as usize;
+                let end = fragment["byte_end"].as_u64().unwrap() as usize;
+                assert!(ranges.iter().all(|&(a, b)| end <= a || start >= b));
+                ranges.push((start, end));
+                assert_eq!(fragment["text"], &original[start..end]);
+                assert_eq!(
+                    fragment["content_sha256"],
+                    okf_core::sha256(original.as_bytes())
+                );
+                assert_eq!(
+                    fragment["generation"],
+                    response["data"]["generations"][name]
+                );
+            }
+            assert_eq!(
+                evidence["text_bytes_used"],
+                ranges.iter().map(|&(a, b)| b - a).sum::<usize>()
+            );
+        }
+        fs::rename(
+            f.work.path().join("offline"),
+            f.work.path().join("knowledge"),
+        )
+        .unwrap();
+        fs::write(
+            f.work.path().join("knowledge/changed.md"),
+            "---\ntype: Note\n---\nnew content\n",
+        )
+        .unwrap();
+        assert_eq!(f.run(&["sync", "book"]).status.code(), Some(0));
+        assert_eq!(f.run(&resumed).status.code(), Some(6));
+        fs::remove_file(f.work.path().join("knowledge/changed.md")).unwrap();
+        assert_eq!(f.run(&["sync", "book"]).status.code(), Some(0));
+        fs::rename(
+            f.work.path().join("knowledge"),
+            f.work.path().join("offline"),
+        )
+        .unwrap();
+    }
+}
+
+#[test]
+fn incomplete_evidence_keeps_results_and_indexed_read_recovery() {
+    let f = Fixture::new();
+    let raw = format!(
+        "---\ntype: Note\n---\n# Rule\nQuota [^missing] [^long].\n# Notes\n[^long]: {}\n",
+        "long ".repeat(1000)
+    );
+    fs::write(f.work.path().join("knowledge/quota.md"), raw).unwrap();
+    f.bind();
+    assert_eq!(f.run(&["sync", "book"]).status.code(), Some(0));
+    let output = f.run(&[
+        "search",
+        "quota",
+        "--lexical",
+        "--bundle",
+        "book",
+        "--evidence",
+    ]);
+    assert_eq!(output.status.code(), Some(7));
+    let response = value(&output);
+    assert_eq!(response["page"]["total"], 1);
+    assert_eq!(response["page"]["has_more"], false);
+    let item = &response["data"]["items"][0];
+    assert_eq!(item["evidence"]["omitted_sources"], 1);
+    assert_eq!(
+        item["evidence"]["unresolved_footnotes"],
+        serde_json::json!(["missing"])
+    );
+    assert!(response["diagnostics"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|d| d["code"] == "EVIDENCE_INCOMPLETE"));
+    assert!(response["next"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|n| n["operation"] == "read" && n["generation"] == item["generation"]));
+}
+
+#[test]
+fn excerpt_selection_preserves_pagination_budget_and_snapshot_evidence() {
+    let f = Fixture::new();
+    let raw = "\u{feff}---\r\ntype: Reference\r\n---\r\n# Overview\r\nRecovery is discussed here.\r\n# Procedure\r\nRecovery requires rotating credentials before retrying.\r\n";
+    for name in ["a.md", "b.md"] {
+        fs::write(f.work.path().join("knowledge").join(name), raw).unwrap();
+    }
+    f.bind();
+    assert_eq!(f.run(&["sync", "book"]).status.code(), Some(0));
+    fs::rename(
+        f.work.path().join("knowledge"),
+        f.work.path().join("offline"),
+    )
+    .unwrap();
+    for command in [
+        vec!["search", "recovery credentials", "--full-text"],
+        vec!["search", "recovery credentials", "--lexical"],
+        vec!["context", "--query", "recovery credentials", "--lexical"],
+    ] {
+        let mut args = command.clone();
+        args.extend(["--bundle", "book", "--limit", "1", "--budget-bytes", "1"]);
+        let small = f.run(&args);
+        assert_eq!(small.status.code(), Some(7));
+        let small = value(&small);
+        assert!(small["data"]["items"].as_array().unwrap().is_empty());
+        let cursor = small["page"]["next_cursor"].as_str().unwrap();
+        let mut args = command;
+        args.extend([
+            "--bundle",
+            "book",
+            "--limit",
+            "5",
+            "--budget-bytes",
+            "16384",
+            "--cursor",
+            cursor,
+        ]);
+        let resumed = f.run(&args);
+        assert_eq!(resumed.status.code(), Some(0));
+        let resumed = value(&resumed);
+        let items = resumed["data"]["items"].as_array().unwrap();
+        assert_eq!(items.len(), 2);
+        for item in items {
+            let snippet = &item["snippet"];
+            let start = snippet["byte_start"].as_u64().unwrap() as usize;
+            let end = snippet["byte_end"].as_u64().unwrap() as usize;
+            assert_eq!(snippet["text"], &raw[start..end]);
+            assert!(raw[start..end].contains("rotating credentials"));
+            assert_eq!(item["content_sha256"], okf_core::sha256(raw.as_bytes()));
+            assert_eq!(item["generation"], resumed["data"]["generation"]);
+            assert!(item["selection_reason"]
+                .as_str()
+                .unwrap()
+                .contains("greater distinct"));
+        }
+    }
+}
+
+#[test]
+fn excerpt_candidate_limit_does_not_claim_incomplete_document_scan() {
+    let f = Fixture::new();
+    fs::write(
+        f.work.path().join("knowledge/repeated.md"),
+        format!("---\ntype: Note\n---\n{}", "alpha ".repeat(17000)),
+    )
+    .unwrap();
+    f.bind();
+    assert_eq!(f.run(&["sync", "book"]).status.code(), Some(0));
+    let response = f.run(&["search", "alpha", "--bundle", "book", "--lexical"]);
+    assert_eq!(response.status.code(), Some(7));
+    let response = value(&response);
+    assert_eq!(response["page"]["total"], 1);
+    assert_eq!(response["data"]["items"].as_array().unwrap().len(), 1);
+    assert!(response["diagnostics"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|d| d["code"] == "EXCERPT_LIMIT"));
+    assert!(!response["diagnostics"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|d| d["code"] == "SCAN_LIMIT"));
+}
+
+#[test]
 fn lexical_retrieval_finds_natural_questions_and_preserves_evidence() {
     let f = Fixture::new();
     let raw = "---\ntype: Playbook\ntitle: Token refresh\n---\n# Recovery\n刷新令牌失败时检查客户端凭据。\nCall refreshToken after credentials expire.\n";

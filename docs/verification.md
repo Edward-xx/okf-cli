@@ -5,7 +5,7 @@
 - [回归入口](#验证入口)与[验收边界](#自动化与验收边界)
 - [上游兼容检查](#上游兼容检查)
 - [性能基线](#性能基线与兼容语料)
-- [检索任务评测](#检索任务评测)
+- [检索任务评测](#检索任务评测)与[维护反馈回归](#维护反馈回归)
 - [Agent 答案质量协议](#agent-cli-消费评测协议)
 
 ## 验证入口
@@ -30,17 +30,23 @@ cargo clippy --workspace --all-targets --locked -- -D warnings
 ```sh
 python -m pip install -r scripts/requirements-test.txt
 cargo build --release --locked -p okf-cli
+python scripts/check_release_assembly.py
+python scripts/check_official_corpus_runner.py
 python scripts/check_delivery.py target/release/okf
+python scripts/evaluate_candidates.py target/verification/candidates.json
 ```
 
-Git 测试需要 Git；HTTPS 脚本使用本地 TLS 服务。交付验收不访问公网，Python 仅为开发依赖。打包与解压验证会生成 `target/dist` 和 `target/verification` 产物。发行 tag 检查见 [本地发行验收](releases.md#本地发行验收)。
+Git 测试需要 Git 和 Git LFS；HTTPS 脚本使用本地 TLS 服务。交付验收不访问公网，Python 仅为开发依赖。打包与解压验证会生成 `target/dist` 和 `target/verification` 产物。发行 tag 检查见 [本地发行验收](releases.md#本地发行验收)。
 
 | 维度 | 验证入口 | 可以证明的范围 |
 | --- | --- | --- |
 | 模型与应用行为 | Rust workspace 测试 | 解析、诊断、预算、排序、分页及故障回归 |
 | 审核时序 | `cargo test -p okf-core --test verification`、`cargo test -p okf-cli --test cli current_verification` | 时间边界、无效字段、混合事件，以及实时、索引、候选和离线筛选的一致性 |
 | 响应契约 | `scripts/check_schema.py`（包含 `check_search_schema.py`） | 元数据搜索、全文搜索与正文上下文的卡片、来源、索引版本和片段结构；覆盖空结果、部分结果、候选策略及多包，另核对实际片段的原文字节、哈希与 generation；包含隔离的合成反例，不代表每个业务字段均有完整 Schema |
-| 索引与目录范围 | `scripts/check_index.py`、`scripts/check_scope.py` | 完整性、修复、离线读取与目录范围隔离 |
+| 索引与目录范围 | `scripts/check_index.py`、`scripts/check_scope.py` | 正文及候选/词法派生完整性、部分覆盖、修复、离线读取与目录范围隔离 |
+| 词法检索与片段 | `scripts/check_lexical_workflow.py`、`evaluate_lexical.py`、`evaluate_lexical_index.py`、`check_excerpt_evaluation.py`、`evaluate_excerpts.py` | 检索恢复、扫描/派生路径一致性、必要事实与补充来源、原文字节及披露成本 |
+| 关系与生态 | `scripts/check_relations.py`、`check_ecosystem.py` | 出向一跳、共享预算、固定上游样例和扩展消费边界 |
+| 维护反馈 | `scripts/check_maintenance.py`、`evaluate_maintenance.py` | 诊断分类、文档身份、轨迹隔离及独立合成前后回归 |
 | 候选检索 | `scripts/evaluate_index_candidates.py`、`evaluate_budget_strategies.py` | 完整结果一致性、有限预算召回与来源覆盖、损坏、兼容和重同步 |
 | Git 传输与缓存 | `scripts/check_git_https.py`、`scripts/check_git_integrity.py` | 本地真实 HTTPS 传输、凭据隔离、失败恢复、子模块和 LFS 完整性 |
 | 检索与消费 | `scripts/evaluate.py`、`evaluate_multi_bundle.py`、`evaluate_budgets.py`、`evaluate_consumption.py` | 固定任务证据、覆盖和调用轨迹；不测量模型答案质量 |
@@ -56,11 +62,13 @@ Git 测试需要 Git；HTTPS 脚本使用本地 TLS 服务。交付验收不访�
 
 真实 SSH 服务、最低系统版本、真实 Agent 答案评分均需要独立环境或执行协议；现有本地 HTTPS、runner 测试和任务准备不能替代这些验收。
 
-报告应记录源码提交及工作区状态、平台、构建类型、命令、结果与未覆盖范围。日志、报告、评分、轨迹和归档统一输出到 `target/verification/`，使用后清理，不写入文档目录或提交到 Git。需要共享的证据随对应 CI 运行或 Release 附件保存，并注明保留期限；长期文档只保留方法、契约和必要的兼容说明。
+报告应记录源码提交及工作区状态、平台、构建类型、命令、结果与未覆盖范围；未提交改动附文件哈希清单。修复后保留初次失败和复测记录，实际测试及打包报告应对应最终二进制 SHA-256。日志、报告、评分、轨迹和归档统一输出到 `target/verification/`，使用后清理，不写入文档目录或提交到 Git。需要共享的证据随对应 CI 运行或 Release 附件保存，并注明保留期限；长期文档只保留方法、契约和必要的兼容说明。
 
-发布前需针对对应提交确认三平台 CI、真实 SSH 服务、最低操作系统，以及上游监测的托管触发和产物上传。模型质量结论还需要固定模型与构建来源、独立人工复核及可复核的归档；本地测试不能替代这些验收。
+发布前还需确认对应提交的三平台 CI、上游监测托管触发和产物上传。模型质量结论需要固定模型与构建来源、独立人工复核及可复核的归档。
 
 ## 上游兼容检查
+
+生态回归使用 `python scripts/check_ecosystem.py target/release/okf.exe`，覆盖两个固定提交的上游样例与独立的合成边界样例；不安装 kcmd、Compiler 或访问云服务。消费能力、许可、样例身份和产品版本差异见 [生态兼容矩阵](ecosystem-compatibility.md)。报告为 `target/verification/ecosystem.json`，已接入交付检查。更新固定语料时，`fetch-fixtures.py` 同时保留清单中的 `references` 和许可证；下载内容须通过 Git blob 身份检查，普通验证不自动改写基线。
 
 ### 官方完整语料验收
 
@@ -157,6 +165,48 @@ python scripts/evaluate.py target/release/okf target/verification/retrieval-1000
 
 这些任务由人工定义证据，不调用模型，也不评判自然语言答案。它们验证固定任务上的检索与引用机制；真实模型结果另见 [答案质量评测](#agent-cli-消费评测协议)。
 
+### 片段必要事实基线
+
+`fixtures/evaluation/excerpts.json` 固定 11 份合成文档和 9 个任务，覆盖开头泛化命中、末尾关键事实、跨章节例外、仅元数据命中、长中文、窗口外脚注、frontmatter 来源、BOM/CRLF/Unicode 与标识符、多文档事实以及当前和废弃知识。每个必要事实同时标注文本、原文件路径和 UTF-8 字节范围；初始覆盖基线对应 `021f541` 的首次命中窗口策略。
+
+```sh
+python scripts/check_excerpt_evaluation.py
+python scripts/evaluate_excerpts.py target/release/okf target/verification/excerpts.json --require-no-regression
+python scripts/evaluate_excerpts.py target/release/okf target/verification/evidence.json --evidence --require-no-regression
+```
+
+Windows 使用 `target/release/okf.exe`。上述检查已接入交付入口，CI 保存 `excerpts.json` 与 `evidence.json`。每个任务分别执行词法 search 和 context，使用相同的前五项、16 KiB 条目预算和 1000 概念扫描上限；同步后移走源目录，验证离线原文、哈希、generation 和 JSON Schema。完整文档召回与必要事实覆盖分别报告，后者只计披露的原文范围，不把卡片元数据或查询词出现视为事实已披露。片段有间隙时不跨间隙拼接事实，连续读取分页可共同覆盖一个事实。
+
+报告保留逐任务已覆盖和缺失事实、片段文本字节、实际条目预算用量及完整 CLI 调用轨迹，并记录二进制、数据集哈希、构建信息、平台和预算。`--require-no-regression` 要求文档召回完整且不丢失初始基线已经覆盖的事实，允许改善；未覆盖事实始终保留在报告中，不能通过降低基线掩盖退化。该门槛不表示所有任务证据已完整。
+
+对仍缺少事实的文档，评测器按路径排序，从文件开头用每次 4096 字节的 `read --indexed --generation` 一直读取到 EOF，记录实际补读调用数和文本字节，并检查所有事实可恢复。该流程利用参考标注选择补读文档，是固定恢复成本对照，不代表 Agent 能自主发现缺口，也不是最佳补读策略。来源和生命周期原文也计入标注；缺少这些原文不意味着响应卡片未提供对应元数据。
+
+可选 `--evidence` 对照在相同查询、语料和 16 KiB 输出预算下计入补充片段。报告分别记录主 snippet 字节与全部披露文本字节，逐片段校验哈希、generation、原文字节、无重叠和文档文本预算；完整序列化条目成本仍计入输出预算。两份报告及逐任务缺失事实都保留，不能仅比较补读次数而忽略首次披露成本。新增 CLI 回归覆盖小预算恢复、策略切换拒绝、多包 generation、快照变化、未解析脚注与来源超限；Schema 拒绝缺失定位或虚报来源完整，Agent 引用审计保持片段独立并拒绝跨间隙引用。
+
+此基线不调用模型，不访问来源 URL，不设置机器相关性能门槛。单次调用耗时仅用于诊断；BM25 的 P50/P95、内存、索引空间及同步成本应通过独立的重复性能测量报告，不能从这些小任务推断生产性能。
+
+### 一跳关系上下文
+
+验收：`python scripts/check_relations.py target/release/okf`（Windows 使用 `.exe`）。28 次 CLI 调用覆盖严格正文与词法模式、单包及多包、目录外定义、依据与替代概念、共享字节预算和离线查询；逐项核对根结果不变、原文范围、关系来源哈希、独立 generation，以及不解释 `x-kc-*`、不跟随第二跳。报告为 `target/verification/relations.json`，已接入交付检查。另由 Rust 回归验证自引用和循环去重、断链、引用上限、分页指纹、直接结果优先、库存预算在加载前生效及扩展期间 generation 变化。这里只验证确定性上下文披露，不宣称模型回答质量提高。
+
+### 持久化 BM25
+
+与默认扫描的一致性检查：
+
+```sh
+python scripts/evaluate_lexical_index.py target/release/okf target/verification/lexical-index.json
+```
+
+该检查已接入交付验收：固定评估时间，在同一快照上对照搜索与 context、中文和标识符、无命中、多包、目录、筛选、扫描预算及 `--evidence`，逐项比较分数、顺序、原文证据、诊断和字节预算。另检查极小预算恢复、完整分页、离线查询、不同包混用回退与派生路径，以及同 generation 重建后的游标连续性。Rust 存储测试补充原文与派生数据的事务回滚、未知版本、超限、触发器失效和重新分词校验。
+
+性能测量独立于 CI 正确性门槛，Windows 使用 `.exe`：
+
+```sh
+python scripts/evaluate_lexical_index.py target/release/okf target/verification/lexical-index-performance.json --benchmark --baseline path/to/pre-index-okf --repeats 7
+```
+
+性能语料为 1000 和 5000 篇合成概念，分别测量约 1% 命中、全命中和无命中查询。每组交替运行扫描与派生路径 7 次，报告包含进程启动的 P50/P95、采样 RSS 和原始样本；预热的一致性对照不计入样本。同步成本是每个语料上旧二进制首次同步、新二进制重建各一次，磁盘统计包含 SQLite 及其 sidecar，不能解释为稳定分位数。报告记录二进制哈希与平台；未传 `--baseline` 时两次同步都用当前二进制，不能据此声称新增同步成本。真实语料的命中率、正文长度与分词数量不同，应在目标工作负载复测。
+
 ### 跨知识包对比
 
 `fixtures/evaluation/multi-bundle.json` 固定四个知识包、五个任务，覆盖同名概念的冲突证据、不同包的相同正文、已过期内容、审核层级和缺失索引。固定评估时间，正文同步后移走源目录，验证离线片段、哈希、字节范围及每个包独立的 generation。
@@ -243,3 +293,7 @@ python scripts/check_lexical_workflow.py target/release/okf
 ## Agent CLI 消费评测协议
 
 操作、策略约束、预算、评分和归档统一见 [Agent 答案质量评测](agent-evaluation.md)。确定性检索或模拟适配器通过不代表模型答案质量通过。
+
+## 维护反馈回归
+
+离线轨迹提案的输入契约、审阅边界与独立前后评测见 [维护反馈](maintenance-feedback.md)。`check_delivery.py` 执行 `check_maintenance.py` 和 `evaluate_maintenance.py`，保留发现阶段输入和完整前后报告。

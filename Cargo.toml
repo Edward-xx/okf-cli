@@ -22,5 +22,6 @@ clap = { version = "4", features = ["derive"] }
 ctrlc = "3.5"
 pulldown-cmark = { version = "0.13", default-features = false }
 percent-encoding = "2"
+unicase = "2"
 tempfile = "3"
 dirs = "6"

@@ -78,6 +78,9 @@ enum Command {
     },
     /// Discover registered knowledge bundles without loading concept bodies.
     Context {
+        /// Add bounded outgoing one-hop context from the same indexed generations.
+        #[arg(long, requires = "query", requires = "bundles")]
+        relations: bool,
         #[arg(long = "bundle")]
         bundles: Vec<String>,
         #[arg(long)]
@@ -264,6 +267,12 @@ enum IndexCommand {
 
 #[derive(Args, Default)]
 struct FilterArgs {
+    /// Use persisted BM25 statistics when available; requires --lexical.
+    #[arg(long, requires = "lexical")]
+    lexical_index: bool,
+    /// Add complementary windows and source evidence to indexed search/context.
+    #[arg(long, requires = "bundles")]
+    evidence: bool,
     /// Rank indexed bodies with BM25 and partial token matching (requires --bundle).
     #[arg(long, requires = "bundles", conflicts_with = "candidate_budget")]
     lexical: bool,
@@ -295,7 +304,10 @@ struct FilterArgs {
 impl FilterArgs {
     fn value(&self) -> okf_application::SearchFilter {
         okf_application::SearchFilter {
+            relations: false,
             lexical: self.lexical,
+            lexical_index: self.lexical_index,
+            evidence: self.evidence,
             candidate_budget: self.candidate_budget.map(|v| v as usize),
             directory: self.directory.clone(),
             types: self.types.clone(),
@@ -309,6 +321,8 @@ impl FilterArgs {
     fn is_empty(&self) -> bool {
         self.directory.is_none()
             && !self.lexical
+            && !self.lexical_index
+            && !self.evidence
             && self.candidate_budget.is_none()
             && self.types.is_empty()
             && self.tags.is_empty()
@@ -937,6 +951,7 @@ fn run(cli: &Cli, control: &RequestControl) -> Result<Response> {
             }
         },
         Command::Context {
+            relations,
             bundles,
             query,
             page,
@@ -944,6 +959,13 @@ fn run(cli: &Cli, control: &RequestControl) -> Result<Response> {
             cursor,
             filters,
         } => {
+            if *relations && !(*content || filters.lexical) {
+                return Err(Error::new(
+                    "INVALID_ARGUMENT",
+                    "--relations requires --content or --lexical",
+                    2,
+                ));
+            }
             if filters.lexical && query.is_none() {
                 return Err(Error::new(
                     "INVALID_ARGUMENT",
@@ -951,7 +973,16 @@ fn run(cli: &Cli, control: &RequestControl) -> Result<Response> {
                     2,
                 ));
             }
+            if filters.evidence && (!(*content || filters.lexical) || query.is_none()) {
+                return Err(Error::new(
+                    "INVALID_ARGUMENT",
+                    "--evidence requires --query and --content or --lexical",
+                    2,
+                ));
+            }
             if *content || filters.lexical {
+                let mut filter = filters.value();
+                filter.relations = *relations;
                 let mut options = page.options();
                 options.max_scan = page.max_scan.unwrap_or(usize::MAX);
                 options.cursor = cursor.clone();
@@ -961,7 +992,7 @@ fn run(cli: &Cli, control: &RequestControl) -> Result<Response> {
                     &options,
                     &SqliteIndex::open(&home.join("content.sqlite"))?,
                     true,
-                    &filters.value(),
+                    &filter,
                 );
             }
             if cursor.is_some() {
@@ -1041,6 +1072,13 @@ fn run(cli: &Cli, control: &RequestControl) -> Result<Response> {
             cursor,
             filters,
         } => {
+            if filters.evidence && !(*full_text || filters.lexical) {
+                return Err(Error::new(
+                    "INVALID_ARGUMENT",
+                    "--evidence requires --full-text or --lexical",
+                    2,
+                ));
+            }
             if *full_text || filters.lexical {
                 let mut options = page.options();
                 options.max_scan = page.scan.max_scan.unwrap_or(usize::MAX);

@@ -1,0 +1,3 @@
+# Synthetic local contract fixture; not a cloud export.
+scope: entryGroup.example-project.global.example-context
+layout: okf

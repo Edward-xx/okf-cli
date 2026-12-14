@@ -25,6 +25,7 @@
 | `sync NAME` | 完整扫描后事务发布正文索引 |
 | `search QUERY --bundle NAME --full-text` | 检索同步索引的元数据与正文，返回原文片段 |
 | `context --query QUERY --bundle NAME --content` | 从同步索引选择较大的原文上下文窗口 |
+| `search QUERY --bundle NAME --lexical --evidence` | 在主片段之外补充正文窗口、脚注和声明来源；严格全文及正文 context 也支持 `--evidence` |
 | `read REF --indexed [--generation GENERATION]` | 离线读取索引原文，可要求与检索结果版本一致 |
 | `neighbors REF [--direction incoming\|outgoing\|both]` | 从同步索引查询有证据的直接关系，默认 `both` |
 | `index status NAME` / `index clear NAME` | 查看或清理正文索引 |
@@ -118,6 +119,14 @@
 
 ## 关系导航与扩展检查
 
+`context --query QUERY --bundle NAME --lexical --relations` 显式启用 `outgoing-one-hop-v1`；严格正文 `--content` 也支持，可与 `--evidence`、`--lexical-index` 合用。只从当前页直接结果扩展出向一跳关系，`data.items` 的排名、分数、主片段和分页含义不变。关联文档放在独立的 `data.related_items`，不附检索分数；每项保留起点 `root`、扩展原因、关系证据、目标卡片状态、原文哈希、generation 和正文前 512 字节片段。`excerpt_complete` 仅表示该目标正文是否完整披露。
+
+每次最多检查前 3 个起点、选择每起点前 8 条有效边、披露 6 个不同关联节点；沿用每起点最多 256 条正文引用、256 项来源和 5 个其他标准路径字段。累计库存加载最多 3000 份文档、8 MiB 原文；复用现有图解析器需要读取并分类整包库存，重复起点的库存读取也计入上限。先检查库存统计，加载后再次检查 generation；并发更新不混用新旧证据。目录和元数据筛选只限制直接结果，关联目标可位于同包其他目录并保留其原有状态。不会跨包跟随链接；多个选定包各自扩展，保留独立 generation 和来源。
+
+关联结果与直接结果共用 `--budget-bytes`，直接结果优先，关联结果最多使用余额中的 4096 字节；整项放不下时保留省略状态和补读入口。`relation_expansion` 披露本页起点范围、已加载库存、已返回边数、已知省略数和未解析目标；这些计数不表示全图覆盖。起点、边、库存或字节超限以及断链会标记 `complete: false` 并返回 `RELATION_LIMIT`。`page.has_more` 仍只描述直接结果，关联部分不单独分页；按 `next` 使用 `neighbors` 或固定 generation 的索引读取补全。续页保持 `--relations` 不变。
+
+定义、依据和替代概念均以真实引用为入口；普通引用不推断为支持关系，文本相似不推断为冲突。相同目标只披露首条发现的边，直接结果、自引用和已披露节点不重复加入，也不递归跟随第二跳或替代链。有效 `superseded_by` 只增加关联结果，不替换旧概念。`x-kc-*` 等类型化扩展字段不参与本策略的关系解释。
+
 `neighbors` 需要先执行 `sync`，离线工作并返回 generation。它提取正文链接和标准路径字段：`resource`、`sources[].resource`、`computation`、`executor.resource`、`attester.resource`、有效的 `superseded_by`。仅当源和目标均为实际概念时返回图边；缺失或非概念目标通过诊断报告。正文与路径字段均从所属文件目录解析；旧版路径字段的受控回退见兼容矩阵。外部 URI、目录、附件和图片不构成概念边；不根据文字相似性推断关系。
 
 `--direction outgoing` 只提取目标文档的直接引用，`incoming` 和 `both` 按索引文档顺序扫描全包；加载阶段读取有界完整快照并分类 Markdown，因此 `--max-scan` 不限制加载快照的总内存。替代链另在同一快照内按独立扫描上限诊断。相同两份文档间的不同引用保留为独立证据，不进行传递关系推导或关系去重。
@@ -172,11 +181,37 @@ fetch 后根据主仓库 `.gitmodules` 和 gitlink 获取直接子模块对象�
 
 词法模式按字母数字词、标识符分隔符和小写到大写边界拆分并转小写；连续中日韩字符采用重叠二元组，单字符串保留单字符。不是字典分词，不做词干、同义词或跨语言转换。查询最多 64 个去重词项；没有可检索字符或超出上限时返回参数错误。命中任一词项即可进入候选，以 BM25（k1=1.2、b=0.75）排序；元数据词频及长度权重为 3，正文为 1，同分按引用排序。
 
-响应标记 `retrieval_strategy: bm25-v1`、`query_terms` 和 `ranking_scope: scanned_filtered_concepts`；每项增加 `matched_terms`，`score` 为非负数。文档频率与平均长度仅取本次实际扫描且满足筛选的概念，多个包使用同一统计集合；分数会随范围、筛选及预算变化，不代表回答置信度，也不能跨请求直接比较。非概念 Markdown 仍不参与概念搜索。
+响应标记 `retrieval_strategy: bm25-v1`、`query_terms` 和 `ranking_scope: scanned_filtered_concepts`；每项增加 `matched_terms`，`score` 为非负数。文档频率与平均长度仅取本次实际扫描且满足筛选的概念，包括未命中查询词的概念，多个包使用同一统计集合；分数会随范围、筛选及预算变化，不代表回答置信度，也不能跨请求直接比较。非概念 Markdown 仍不参与概念搜索。
+
+默认在查询时从原文计算词频和长度。可显式增加 `--lexical-index` 使用同步时生成的词项倒排表，仅加载命中文档原文；该选项要求 `--lexical`，也支持正文 context 和 `--evidence`。两条路径共用 `bm25-v1` 公式和统计范围，未命中词项的概念仍参与文档数及平均长度计算。默认按路径扫描选定索引范围，显式 `--max-scan` 限制扫描的概念数，不是命中数；先截取路径范围，再筛选，不自动补足份额。续页仍重新计算整个选定范围的统计与排序；保持 `--lexical-index` 不变，分页及预算调整规则见 [预算与分页](#预算与分页)。
+
+同步在同一事务中发布原文和可重建的词法派生数据（格式 1、分词器 `tokens-v1`），正文库仍为 v2。旧库无派生数据、版本不支持、数据失效或构建超限时，按包回退到原文扫描，不隐式同步；因此 `--lexical-index` 不保证所有查询更快。每篇最多 4096 个不同词项、单词项最多 1024 字节、每包最多 1000000 条倒排记录，超限整包回退。`bundles[].lexical_index.backend` 为 `persisted-v1` 或 `scan`，`raw_documents_loaded` 表示加载的原文数，`indexed_documents_scanned` 仍表示筛选前路径范围。原文披露仍校验哈希和 generation；`index verify` 会重新分词并核对派生数据，损坏返回 `INDEX_LEXICAL_CORRUPT`。
 
 沿用共享扫描、返回条数、字节和时间预算以及原文哈希、字节位置、generation；扫描不足仍报告 `SCAN_LIMIT` 与未知总数。`--candidate-budget` 使用要求全部词匹配的旧派生索引，因此不能与 `--lexical` 合用。扩大召回后须依据返回原文判断是否支持用户问题，片段不足时继续读取，不能把部分词命中解释为事实已被证明。
 
 关键词零命中时可在预算内改用词法正文检索，再参考包目录和概念摘要改写短查询，或通过 `browse`、`read`、`neighbors` 继续导航。每次尝试保留策略与覆盖信息；词法检索仍无法解决没有共同词项的同义表达。
+
+### 原文片段与证据补全
+
+严格正文检索和词法检索共用以下片段规则。默认每份文档仅披露一个原文窗口：`search` 最多 512 字节，正文 `context` 最多 4096 字节。标题边界来自 Markdown 解析器，代码块中的 `#` 不作为标题，窗口不跨同级或上级章节。在章节边界内比较段落和命中附近的窗口，优先覆盖更多不同查询词；重复出现同一词不加分，覆盖数相同时保留首次命中窗口。词法模式按完整词项的原文范围计分，严格模式按子串计分。仅元数据命中时从正文开头选择；`selection_reason` 同时说明文档排名与片段选择原因。窗口选择不依赖单页输出预算；版本升级后若旧 cursor 的结果指纹不再匹配，应重新开始查询。
+
+达到片段候选上限时返回 `EXCERPT_LIMIT`、退出码 7，保留已有片段和索引读取入口；它不表示文档扫描不完整，扫描范围仍由覆盖字段和 `SCAN_LIMIT` 判断。窗口外脚注与来源不自动补全。`matched_terms` 描述文档命中，不保证这些词或必要事实均在片段中；片段不足时按同一 generation 继续 `read --indexed`。
+
+显式增加 `--evidence` 可启用 `windows-sources-v1`：要求 `search --full-text/--lexical`，或 `context --query --content/--lexical`，不隐式同步。默认输出不增加证据字段；启用后 `data.evidence_strategy` 标识策略，原 `snippet`、文档分数及顺序保持不变，每项新增 `evidence`。
+
+`evidence.fragments` 只包含补充片段，各自携带原文件 `path`、`byte_start`、`byte_end`、`text`、文件哈希和 generation。它们与主 snippet 不重叠，不能把跨间隙片段当作一段连续原文。片段角色如下：
+
+| role | 含义 |
+| --- | --- |
+| `body` | 最多两个互补查询命中窗口，优先增加不同词项，再选择其他段落；同词段落可能包含例外，但不推断支持或冲突关系 |
+| `footnote` | 已披露文本引用的脚注定义；带 `label`，递归补全定义中的引用，去重并限制总量。缺失或重名定义保持未解析 |
+| `declared_sources` | 文档声明的来源，带 `field: /sources`、`location_scope: frontmatter` 及与已披露引用精确匹配的 `referenced_source_ids`。定位覆盖完整 frontmatter，包含其中其他字段，不伪造 YAML 条目的精确位置；不代表来源支持每个句子，不读取外部 URL 或附件 |
+
+每份文档的主片段与补充原文合计上限为 search 2048 字节、context 8192 字节；补充正文单窗口分别最多 512/1024 字节，补充片段总数最多 12。脚注定义最多收集 256 个，来源 ID 关联最多检查 256 条声明。重叠来源只补充尚未披露的原文范围；定义或 frontmatter 放不下时整项省略，不伪造完整来源。`text_bytes_used` 统计主片段及补充文本，整项序列化后的字节仍统一计入 `--budget-bytes`，完整响应另受 `--max-output-bytes` 限制。
+
+`selection_complete` 表示有界窗口候选扫描是否完整；`sources_complete` 表示已披露引用的定义与声明来源是否完成披露及解析。二者均不保证回答充分或来源可信。`omitted_body_windows`、`omitted_sources` 记录已发现但未披露的候选数，候选扫描截断时不能推断未扫描部分；`unresolved_footnotes` 列出未解析标签。发生截断、省略或未解析引用时返回 `EVIDENCE_INCOMPLETE`、退出码 7，保留结果和带 generation 的 `read` 入口。`page.has_more=false` 也可能仍需补读原文。
+
+候选与来源选择由查询、策略和快照确定，不随单页输出预算调整。分页仍以完整文档条目为单位；整项放不下时增大 `--budget-bytes` 或按提示读取。续页可调整页大小和输出预算，但不能切换 `--evidence`；多包片段分别绑定所属包的 generation。
 
 ### 严格匹配与公共筛选
 
@@ -194,7 +229,7 @@ fetch 后根据主仓库 `.gitmodules` 和 gitlink 获取直接子模块对象�
 
 空查询或仅含空白的查询返回 `EMPTY_QUERY`（2）。查询按空白拆词，忽略大小写，并要求所有词都在卡片的 ID、标题、摘要、标签或类型字段值中出现。JSON 字段名、序列化转义和派生的审核、状态、有效期值不参与文本匹配；后者通过对应筛选参数选择。支持中文子串，结果按知识包引用排序。`context --query` 复用元数据检索，返回 `disclosure: metadata_candidates` 与 `read` 入口。
 
-全文模式要求每个词出现在卡片或正文中，元数据命中每词计 5 分、仅正文命中每词计 1 分，同分按引用排序。它是确定性子串检索，未使用向量或分词模型。结果的 `snippet` 含原始字节范围与文本，普通片段最多 512 字节，正文上下文最多 4096 字节，均受整体条目预算约束。标题边界来自 Markdown 解析器，代码块中的 `#` 不作为标题。上下文从包含命中的最近章节开始，在下一个同级或上级标题前结束；标题距命中过远时从命中字节位置开始。每份文档只返回一个窗口，避免同一文档的重叠片段；不合并不同文件的来源。`coverage_gaps` 表达未选命中和未检查实时文件的事实。
+严格全文模式要求每个词出现在卡片或正文中，元数据命中每词计 5 分、仅正文命中每词计 1 分，同分按引用排序。它是确定性子串检索，未使用向量或分词模型。片段选择及可选 `--evidence` 共用[原文片段规则](#原文片段与证据补全)。`coverage_gaps` 表达未选命中和未检查实时文件的事实。
 
 `sync` 收录概念、`index.md` 和 `log.md`，不保存普通附件内容；只在完整、无结构错误的扫描后发布 generation。它不替代 `validate` 的质量警告、链接目标和可选附件/锚点检查；取消、预算不足或文件错误均保留旧索引。并发发布基于旧 generation 比较，冲突返回 `INDEX_CHANGED`（6）。`read --indexed` 的 cursor 绑定 generation；`--generation` 可在首个分页就拒绝过时的检索引用。索引视图的 `freshness` 为 `cached`，`checked_at` 为同步时间；本地文件索引仍是观测视图。`matches_binding_revision` 对 Git 表示索引提交是否等于当前绑定提交，对文件系统不证明源文件未变。
 
@@ -338,6 +373,8 @@ Agent 应读取稳定的诊断 code，避免匹配错误文本；只引用实际
 本节定义结构检查、元数据与正文诊断，消费规则以固定提交的 [OKF v0.3 规范](https://github.com/open-knowledge-format/open-knowledge-format/blob/527e81aff55992be21507e97004286789126f88c/SPEC.md) 为基线，并保留旧版语料回归。CLI 包版本与规范版本独立。命令与响应规则见前文的 [命令](#命令) 和 [JSON 响应](#json-响应)。
 
 ### 版本兼容矩阵
+
+生产者格式另见 [生态兼容矩阵](ecosystem-compatibility.md)：`_links.yaml`、`catalog.yaml` 不进入正文索引；`x-kcmd`、`x-kc-*` 仅保留在原文，不解释为 OKF 核心关系。CLI 校验成功不等于这些产品格式或云端往返已验证。
 
 | 根索引版本 | 路径字段解析 | 诊断 |
 | --- | --- | --- |

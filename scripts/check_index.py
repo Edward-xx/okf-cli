@@ -61,6 +61,7 @@ with tempfile.TemporaryDirectory(prefix='okf-index-verify-') as temporary:
             partial = run('index', 'verify', 'book', '--max-scan', '1', code=7)
             assert partial['data']['valid'] is False and not partial['data']['complete']
             assert any(d['code'] == 'INDEX_CANDIDATES_CORRUPT' for d in partial['diagnostics'])
+            assert any(d['code'] == 'INDEX_LEXICAL_CORRUPT' for d in partial['diagnostics'])
         result = run('index', 'verify', 'book', code=5)
         assert result['status'] == 'error' and result['data']['valid'] is False
         assert result['data']['complete']
@@ -78,6 +79,7 @@ with tempfile.TemporaryDirectory(prefix='okf-index-verify-') as temporary:
         key = connection.execute('SELECT bundle FROM snapshots').fetchone()[0]
         # Keep this case focused on legacy body-only verification and its byte cap.
         connection.execute('DELETE FROM candidate_snapshots')
+        connection.execute('DELETE FROM lexical_snapshots')
         connection.execute('DELETE FROM documents')
         connection.executemany('INSERT INTO documents VALUES (?,?,?,?,?,?)',
                                ((key, f'{i:03}.md', digest, raw, generation, 0) for i in range(33)))
