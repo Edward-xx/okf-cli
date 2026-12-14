@@ -28,7 +28,7 @@ cargo install --locked --path apps/okf-cli
 
 ## 下载与安装
 
-当前 workspace 包版本为 `v0.5.0`；该版本发行说明见 [变更记录](../CHANGELOG.md#050--2026-12-04)。本版增加词法检索、快照分页和预算恢复，正文数据库继续使用 v2，候选派生数据继续使用版本 3；发行包能力以对应发行说明为准。不承诺任意版本间数据库兼容；升级前请备份运行目录。正式发布状态以 GitHub Releases 为准。
+当前 workspace 包版本为 `v0.6.0`；该版本发行说明见 [变更记录](../CHANGELOG.md#060--2026-12-14)。本版增加主题检索、证据补全、持久化词法索引和关系上下文，正文数据库继续使用 v2，候选派生数据继续使用版本 3；发行包能力以对应发行说明为准。不承诺任意版本间数据库兼容；升级前请备份运行目录。正式发布状态以 GitHub Releases 为准。
 
 发行目标为 Windows x86_64 MSVC、Linux x86_64 GNU 和 macOS ARM64。Linux 要求 glibc 2.35 或更新版本；Windows 需要 VC/UCRT 运行库；macOS deployment target 为 14.0。实际验收环境为 Windows Server 2022、Ubuntu 22.04 和 macOS 15，最低系统版本尚未实机验证。
 
@@ -41,6 +41,14 @@ cargo install --locked --path apps/okf-cli
 先核对压缩包 SHA-256，再解压。Linux 可使用 `sha256sum -c FILE.zip.sha256`，macOS 可使用 `shasum -a 256 -c FILE.zip.sha256`。Windows 使用 `Get-FileHash FILE.zip -Algorithm SHA256`，与校验文件首列比较。将 `okf` 或 `okf.exe` 放入 PATH 中的目录；Unix 解压后必要时执行 `chmod +x okf`。
 
 执行 `okf --version` 与 `okf build-info --format json` 核对版本和平台。`manifest.json` 记录版本、构建提交、源码是否有未提交修改、tag 和每个打包文件的哈希。构建时没有 Git 时来源字段为 null；正式 tag 包要求来源已知、源码干净且提交匹配。
+
+## 0.6.0：主题检索与证据补全升级
+
+新增 `search --strategy auto` 主题检索入口，以及显式 `--evidence`、`--lexical-index` 和 `context --relations`。旧检索模式与快照分页契约继续保留。正文数据库仍为 v2，候选派生数据仍为版本 3；从 0.5.0 升级后，对各知识包执行 `okf sync <名称>` 可生成持久化词法数据。词法派生数据缺失、失效或超限时回退扫描。
+
+证据补全与关系上下文受共享输出预算约束；应检查 `EXCERPT_LIMIT`、`EVIDENCE_INCOMPLETE` 及断链／省略诊断，不能将部分结果当作完整证据。维护提案仅供审阅，不自动修改知识或提升审核等级。内置 Skill 随二进制更新，已有安装请按下文合并升级。
+
+完整变更见 [变更记录](../CHANGELOG.md#060--2026-12-14)。合成回归和固定语料评测不代表真实模型答案质量已获提升。
 
 ## 0.5.0：词法检索与分页升级
 
