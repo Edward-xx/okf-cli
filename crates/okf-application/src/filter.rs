@@ -2,8 +2,11 @@ use chrono::{DateTime, Utc};
 use serde_json::Value;
 
 /// Directory selection and exact metadata filters; OR within a field, AND across fields.
-#[derive(Debug, Default, serde::Serialize)]
+#[derive(Debug, Default, Clone, serde::Serialize)]
 pub struct SearchFilter {
+    /// Versioned topic policy; omitted for legacy request fingerprints.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub topic_strategy: Option<&'static str>,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub relations: bool,
     pub lexical: bool,

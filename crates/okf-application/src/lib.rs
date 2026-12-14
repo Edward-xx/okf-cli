@@ -21,6 +21,7 @@ pub use index::{
     Snapshot, MAX_DIRECTORY_BYTES, MAX_INDEX_BYTES, MAX_INDEX_DOCUMENTS,
 };
 mod service;
+mod topic;
 use chrono::{DateTime, Utc};
 pub use control::{interrupted, RequestControl, ScanBudget};
 use okf_core::{Card, Diagnostic, Result};

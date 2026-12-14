@@ -16,6 +16,20 @@ v2 四种基线策略为目录浏览后读取、元数据搜索后读取、索�
 
 ## 准备
 
+### 独立主题检索协议
+
+`fixtures/evaluation/agent-tasks-topic.json` 使用独立 `agent-cli-topic-v1`，保留既有协议和策略权限。三个新策略共享语料、发现／导航规则、扫描与披露预算、证据窗口和已披露缺索引后的同步授权：
+
+- `topic-agent-select`：Agent 显式选择 `search_mode=metadata|strict|lexical`；索引结果按 generation 读取，元数据／目录结果可实时读取。
+- `topic-lexical`：固定 `search --lexical --lexical-index --evidence`，作为相同证据配置的词法基线。
+- `topic-auto`：固定 `search --strategy auto`，由 CLI 披露版本化策略和恢复状态。
+
+三个策略必须先发现包；未变化查询不能重复，目录必须已披露，缺索引同步权限仅适用于隔离评测环境。普通消费 Skill 不继承此授权。跨模式查询与 cursor 分别记录；版本变化后允许重新查询。Codex 适配器根据新能力展示模式选择，旧策略不获得这些权限。
+
+准备时传入 `--protocol fixtures/evaluation/agent-tasks-topic.json`。报告沿用宿主必要事实、引用支持、错误无答案、调用数、披露字节、延迟与失败轨迹；真实模型运行须另行固定模型／配置／费用上限。准备、模拟适配器和固定查询回归不代表真实模型效果。
+
+离线 `python scripts/evaluate_topic.py target/release/okf.exe target/verification/topic.json` 对相同合成语料／预算比较固定 lexical 与 topic，核对 Recall@5、指定事实原文覆盖、零命中、字节／哈希／generation、披露和延迟。验收要求每个查询召回与事实覆盖不低于 lexical、负例零命中行为一致、原文引用完整性无回归。策略说明增加的平均披露开销上限为每次查询 4096 字节；延迟先报告实测值，不声称固定提速。字段级新权重、向量或更多扩展需要新实验，不能沿用这些结果宣称收益。
+
 先构建待测二进制，再准备配置。`plan` 不会启动适配器或模型，但要求配置明确，以便在付费调用前审阅完整运行计划。示例中的模型、版本、价格日期和适配器路径需要替换：
 
 ```json
@@ -64,7 +78,9 @@ Windows 使用 `target/release/okf.exe`。输出目录必须不存在。准备�
 
 ### Codex / ChatGPT 订阅接入
 
-`scripts/codex_agent_adapter.py` 使用已登录 ChatGPT 的本机 Codex CLI，不读取登录密钥，不调用私有接口，也不回退到 API key 计费。当前适配器固定验证 `codex-cli 0.172.0`。参数为 `--codex <原生可执行文件绝对路径> --catalog <冻结模型目录 JSON>`。
+`scripts/codex_agent_adapter.py` 使用已登录 ChatGPT 的本机 Codex CLI，不读取登录密钥，不调用私有接口，也不回退到 API key 计费。当前适配器接受已验证的 `codex-cli 0.172.0` 和 `0.177.1`，其他版本仍拒绝；实际版本保留在每次模型响应中。参数为 `--codex <原生可执行文件绝对路径> --catalog <冻结模型目录 JSON>`。
+
+每次调用都启动新进程，因此适配器将最后一条真实 `role=user` 消息移到独立的 `User request` 段，作为需要继续处理的当前任务；其余宿主消息按原顺序保留为 JSON 上下文。用户文本保持原样且只传一份，工具结果中的角色字段不会被当作用户消息。缺失或空的用户任务会报错；工具权限、最终回答约束及评分隔离保持不变。历史实验应使用原来冻结的适配器，不能以新格式覆盖旧结果。
 
 模型目录来自本机 `models_cache.json` 的对应模型条目，保留模型指令，显式将 `shell_type` 设为 `disabled`、`apply_patch_tool_type` 设为 null、`experimental_supported_tools` 设为空数组、`supports_search_tool` 设为 false、`tool_mode` 设为 `direct`，用 `model_catalog_json` 配置加载。适配器进一步关闭 shell、浏览器、联网搜索、插件、Apps、图片、子 Agent、hooks、记忆、自动 Skill 注入及项目指令。每次调用在仓库外新建临时目录，忽略用户配置和执行规则，不提供评分路径。事件流一旦出现原生工具调用即判定隔离失败。
 
@@ -102,7 +118,7 @@ Windows 使用 `target/release/okf.exe`。输出目录必须不存在。准备�
 
 适配器是受信任的模型接入程序，不是授予 Agent 的 shell。通用接口不绑定模型供应商；仓库提供上述 Codex 接入，不内置付费 API 凭据。适配器通过 stdin 接收一个 UTF-8 JSON 请求，stdout 返回一个 JSON 响应；日志写 stderr。每次请求重新启动适配器，全部对话历史由宿主显式提供。
 
-请求格式 `okf-model-adapter-v1` 包含 provider、model、model_revision、sampling、messages、remaining_total_tokens、max_output_tokens、max_cost、currency。messages 的 content 是结构化 JSON，适配器需保持其内容，可序列化为模型输入文本。系统消息提供工具字段与策略，用户消息只有题目；没有评分答案、语料文件或本地运行目录。模型必须返回且只返回一个 action：
+请求格式 `okf-model-adapter-v1` 包含 provider、model、model_revision、sampling、messages、remaining_total_tokens、max_output_tokens、max_cost、currency。messages 的 content 可以是文本或结构化对象，适配器须保留内容及角色含义。系统消息提供工具字段与策略，用户消息是题目文本；没有评分答案、语料文件或本地运行目录。模型必须返回且只返回一个 action：
 
 ```json
 {"tool":{"operation":"search","query":"checkout","bundles":["book"]}}
@@ -192,6 +208,18 @@ CLI 的扫描、候选行、单页输出与索引容量限制见 [预算与分�
 新增泛化回归协议位于 `fixtures/evaluation/agent-tasks-generalization.json`，包含 52 份文档、改名路径、改写问题及不同恢复事实，使用原有 `--protocol` 参数执行。它是助手编写的新回归集，不是独立盲测留出集；结果须与原始任务和上下文配置分别报告。
 
 ## 评分与报告
+
+兼容说明：当前宿主拒绝已移除的实验字段 `task_focus`。新计划不要携带该字段；历史计划使用其冻结宿主和适配器。
+
+`fixtures/evaluation/agent-tasks-topic-followup.json` 补充名称/标识符、中文多项需求、跨类型证据、无答案、冲突和缺索引回归。它是人工编写的测试集，不是第三方盲测。真实模型实验按具体回归或假设执行，对照使用独立且相同的预算并保留全部失败。
+
+验收门槛：兼容性、来源哈希/字节/generation 检查必须通过；不得新增错误无答案或冲突合并；必要事实覆盖不能低于同期基线。报告披露字节、调用次数和延迟的变化，不把提前结束造成的低消耗当作优势。小样本达到门槛只意味着本集未发现回归，不构成一般效果提升声明；人工复核与更广泛样例仍需独立记录。
+
+评分报告的 `failure_breakdown` 区分 `task`、`budget`、`operational` 和 `not_executed`。预算失败仍留在端到端成功率分母，不能直接归因于检索算法；新运行额外记录已识别的 `budget_reason`，区分批次 token、会话 token 与会话时间。旧批次缺少原因时保持未知。
+
+两个计划生成 `grades.json` 和 `report.json` 后，可运行 `python scripts/compare_topic_evaluation.py BASELINE_PLAN CANDIDATE_PLAN OUTPUT.json`。该工具只比较消费指引：任务/策略/重复次数、语料协议、二进制、宿主及适配器文件快照和全部配置必须相同，允许 Skill 内容变化。任何基线成功而候选失败的单元都会阻止通过，即使总分未下降；预算或运行失败同样阻止质量验收。报告保留逐对结果、必要事实、引用和冲突/拒答指标；`assistant_quality_gate_met` 不等于人工复核或统计显著提升。
+
+预算策略或适配器实现变更应独立评测，不能混入指引对照或作为检索算法改善的证据。
 
 ```sh
 python scripts/score_agent_evaluation.py worksheet target/verification/agent-v2-001 target/verification/agent-v2-001/grades.json

@@ -72,6 +72,238 @@ fn value(output: &Output) -> Value {
 }
 
 #[test]
+fn topic_retrieval_keeps_cross_type_evidence_and_versions_exact_name_ranking() {
+    let f = Fixture::new();
+    let raw = "---\ntype: Runbook\ntitle: refreshToken\ntags: [authentication]\nstatus: deprecated\n---\n令牌过期后调用 refreshToken 恢复登录。\n";
+    fs::write(f.work.path().join("knowledge/recovery.md"), raw).unwrap();
+    f.bind();
+    assert_eq!(f.run(&["sync", "book"]).status.code(), Some(0));
+    let base = ["search", "refreshToken", "--bundle", "book"];
+    let lexical = value(&f.run(&[base.as_slice(), &["--lexical", "--evidence"]].concat()));
+    let topic = value(&f.run(&[base.as_slice(), &["--strategy", "auto"]].concat()));
+    let item = &topic["data"]["items"][0];
+    assert_eq!(item["ref"], "@book/recovery");
+    assert_eq!(item["exact_name_match"], true);
+    assert_eq!(
+        item["score"].as_f64().unwrap(),
+        lexical["data"]["items"][0]["score"].as_f64().unwrap() * 2.0
+    );
+    assert_eq!(item["status"], "deprecated");
+    for field in ["content_sha256", "generation", "snippet", "evidence"] {
+        assert_eq!(item[field], lexical["data"]["items"][0][field]);
+    }
+    assert_eq!(item["content_sha256"], okf_core::sha256(raw.as_bytes()));
+    assert_eq!(topic["data"]["topic"]["version"], "topic-v1");
+    assert_eq!(
+        topic["data"]["topic"]["steps"][0]["backend"],
+        "persisted-v1"
+    );
+    assert_eq!(topic["data"]["recovery"]["coverage_complete"], true);
+    assert!(lexical["data"].get("topic").is_none());
+    let natural = value(&f.run(&[
+        "search",
+        "令牌过期后如何恢复登录",
+        "--bundle",
+        "book",
+        "--strategy",
+        "auto",
+    ]));
+    assert!(natural["data"]["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|i| i["ref"] == "@book/recovery"));
+    let filtered = value(&f.run(&[
+        "search",
+        "refreshToken",
+        "--bundle",
+        "book",
+        "--strategy",
+        "auto",
+        "--tag",
+        "auth",
+    ]));
+    assert_eq!(filtered["data"]["recovery"]["empty_scope"], true);
+    assert_eq!(
+        filtered["data"]["topic"]["filters"]["tags"],
+        serde_json::json!(["auth"])
+    );
+    assert_eq!(
+        filtered["data"]["topic"]["filter_basis"],
+        "caller_supplied_unverified"
+    );
+}
+
+#[test]
+fn topic_recovery_distinguishes_missing_partial_empty_and_pagination() {
+    let f = Fixture::new();
+    f.bind();
+    let query = [
+        "search",
+        "Service",
+        "--bundle",
+        "book",
+        "--strategy",
+        "auto",
+    ];
+    let missing = value(&f.run(&query));
+    assert_eq!(missing["data"]["recovery"]["coverage_complete"], false);
+    assert_eq!(missing["data"]["recovery"]["empty_scope"], false);
+    assert!(missing["next"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|n| n["operation"] == "sync" && n["requires_authorization"] == true));
+    assert!(value(&f.run(&["index", "status", "book"]))["data"]["generation"].is_null());
+    assert_eq!(f.run(&["sync", "book"]).status.code(), Some(0));
+    let partial = value(&f.run(&[
+        "search",
+        "quuxxyz",
+        "--bundle",
+        "book",
+        "--strategy",
+        "auto",
+        "--max-scan",
+        "1",
+    ]));
+    assert_eq!(partial["data"]["recovery"]["coverage_complete"], false);
+    assert_eq!(partial["data"]["recovery"]["empty_scope"], false);
+    let empty = value(&f.run(&[
+        "search",
+        "quuxxyz",
+        "--bundle",
+        "book",
+        "--strategy",
+        "auto",
+    ]));
+    assert_eq!(empty["data"]["recovery"]["empty_scope"], true);
+    let first = value(&f.run(&[query.as_slice(), &["--limit", "1"]].concat()));
+    assert_eq!(first["data"]["recovery"]["coverage_complete"], true);
+    assert_eq!(first["data"]["recovery"]["has_more_results"], true);
+    let cursor = first["page"]["next_cursor"].as_str().unwrap();
+    let next = first["next"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|n| n["cursor"] == cursor)
+        .unwrap();
+    assert_eq!(next["strategy"], "auto");
+    assert!(next.get("lexical").is_none());
+    let second = value(&f.run(&[query.as_slice(), &["--cursor", cursor]].concat()));
+    assert_ne!(
+        first["data"]["items"][0]["ref"],
+        second["data"]["items"][0]["ref"]
+    );
+    assert_eq!(
+        f.run(&[
+            "search",
+            "Service",
+            "--bundle",
+            "book",
+            "--lexical",
+            "--cursor",
+            cursor
+        ])
+        .status
+        .code(),
+        Some(2)
+    );
+    fs::write(
+        f.work.path().join("knowledge/new.md"),
+        "---\ntype: Service\n---\nNew.",
+    )
+    .unwrap();
+    assert_eq!(f.run(&["sync", "book"]).status.code(), Some(0));
+    let changed_output = f.run(&[query.as_slice(), &["--cursor", cursor]].concat());
+    assert_eq!(changed_output.status.code(), Some(6));
+    let changed = value(&changed_output);
+    assert_eq!(
+        changed["data"]["recovery"]["conditions"],
+        serde_json::json!(["REVISION_CHANGED"])
+    );
+    assert_eq!(changed["next"][0]["restart"], true);
+    assert!(changed["next"][0].get("cursor").is_none());
+}
+
+#[test]
+fn topic_mode_rejects_ambiguous_flags_and_keeps_independent_bundle_sources() {
+    let f = Fixture::new();
+    f.bind();
+    for flags in [
+        vec!["--lexical"],
+        vec!["--full-text"],
+        vec!["--lexical-index"],
+        vec!["--evidence"],
+        vec!["--candidate-budget", "10"],
+    ] {
+        assert_eq!(
+            f.run(
+                &[
+                    &[
+                        "search",
+                        "Service",
+                        "--bundle",
+                        "book",
+                        "--strategy",
+                        "auto"
+                    ][..],
+                    flags.as_slice()
+                ]
+                .concat()
+            )
+            .status
+            .code(),
+            Some(2)
+        );
+    }
+    assert_eq!(
+        f.run(&["search", "Service", "--strategy", "auto"])
+            .status
+            .code(),
+        Some(2)
+    );
+    assert_eq!(
+        f.run(&["bundle", "add", "other", "--path", "knowledge"])
+            .status
+            .code(),
+        Some(0)
+    );
+    assert_eq!(f.run(&["sync", "book"]).status.code(), Some(0));
+    let args = [
+        "search",
+        "Service",
+        "--strategy",
+        "auto",
+        "--bundle",
+        "book",
+        "--bundle",
+        "other",
+        "--limit",
+        "1",
+    ];
+    let mixed = value(&f.run(&args));
+    assert_eq!(mixed["data"]["recovery"]["coverage_complete"], false);
+    assert_eq!(mixed["data"]["recovery"]["has_more_results"], true);
+    assert!(mixed["next"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|n| n["operation"] == "sync" && n["target"] == "other"));
+    assert_eq!(f.run(&["sync", "other"]).status.code(), Some(0));
+    let both = value(&f.run(&[&args[..args.len() - 2], &["--limit", "10"]].concat()));
+    assert_eq!(both["page"]["total"], 4);
+    let auth: Vec<_> = both["data"]["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|i| i["id"] == "services/auth")
+        .collect();
+    assert_eq!(auth.len(), 2);
+    assert_eq!(auth[0]["content_sha256"], auth[1]["content_sha256"]);
+    assert_ne!(auth[0]["ref"], auth[1]["ref"]);
+}
+
+#[test]
 fn relation_context_is_opt_in_one_hop_and_keeps_original_evidence_and_status() {
     let f = Fixture::new();
     let raw = "---\ntype: Note\nstatus: deprecated\nsuperseded_by: new.md\nsources: [{resource: basis.md}]\n---\nneedle [definition](definition.md) [self](root.md) [missing](absent.md)\n";

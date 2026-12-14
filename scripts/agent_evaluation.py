@@ -35,7 +35,18 @@ class ObservedTokenLimit(ValueError):
 
 
 ARMS = ('browse-read', 'metadata-read', 'indexed-context', 'candidate-context', 'metadata-explore', 'indexed-recovery', 'lexical-sync', 'lexical-guided')
+TOPIC_ARMS = ('topic-auto', 'topic-lexical', 'topic-agent-select')
+ARMS += TOPIC_ARMS
+TOPIC_GUIDANCE = ('Discover registered bundle scope before searching. Browse only disclosed roots/directories. '
+                  'Sync is authorized in this isolated evaluation only after a disclosed INDEX_MISSING. '
+                  'Follow recovery within host budgets; pagination does not continue unfinished scans. '
+                  'Filters must follow explicit user constraints or disclosed metadata, never inferred topic labels; '
+                  'observing a type does not establish that it contains all relevant evidence. '
+                  'Judge answer sufficiency and conflicts from original text, never scores. ')
 STRATEGIES = {
+    'topic-auto': TOPIC_GUIDANCE + 'Search executes topic-v1 with evidence. Read indexed originals using disclosed generations.',
+    'topic-lexical': TOPIC_GUIDANCE + 'Search always uses fixed BM25 lexical retrieval with persisted statistics and evidence, without topic policy or exact-name boost. Indexed reads require disclosed generations.',
+    'topic-agent-select': TOPIC_GUIDANCE + 'Choose search_mode for each search: metadata, strict or lexical. Strict and lexical searches include evidence; lexical uses persisted statistics. Read with the disclosed generation for indexed evidence; omit generation only for live metadata/navigation evidence.',
     'lexical-guided': 'Allowed: discover, lexical BM25 search, indexed read, discovered-directory browse, and explicitly authorized sync after INDEX_MISSING. Complete empty searches suggest reformulating or navigating; they do not disable search. Missing-index errors and incomplete scans are not complete empty searches. Identical queries and cursors in the same scope are rejected unless a selected bundle was successfully synchronized; query case is preserved because identifier boundaries affect tokenization. Only filter directories disclosed by prior results. On SCAN_LIMIT browse a disclosed root to find narrower directories, or state incomplete coverage. Follow tool_capabilities.recovery.next within configured budgets. Once evidence suffices, answer. Scores are not answer confidence.',
     'lexical-sync': 'Allowed: discover, lexical BM25 search, indexed read, sync. Search uses partial token matching and does not imply semantic entailment. Read requires a disclosed generation. Sync is authorized only for registered bundles in this isolated test; decide when it is necessary from the Skill and tool responses. No automatic synchronization is performed by the host.',
     'indexed-recovery': 'Allowed: discover, indexed full-text search, indexed read. Start searches with path scanning (omit search_mode). If a disclosed response reports SCAN_LIMIT, repeat the same query, bundles and filters with search_mode="candidate" to use the bounded candidate index. This is an explicit strategy change; do not claim the initial scan was complete. Other errors, including missing indexes, do not authorize fallback. Browse and live reads are forbidden; reads require the disclosed generation.',
@@ -67,7 +78,7 @@ TOOL = {
     'generation': 'indexed read only: generation returned by search',
     'cursor': 'optional indexed search/read or browse continuation',
     'filters': 'search only: dir, type, tag, status, trust, expiry (string values)',
-    'search_mode': 'indexed-recovery only: candidate, after a disclosed SCAN_LIMIT for the same search; otherwise omit',
+    'search_mode': 'indexed-recovery: candidate after a disclosed SCAN_LIMIT; topic-agent-select: metadata, strict or lexical; otherwise omit',
 }
 RETRIEVAL_GUIDANCE = '''Track each requirement in the user's question separately.
 Before finalizing, check whether each requirement has relevant disclosed evidence.
@@ -83,6 +94,12 @@ is set, state the missing requirement and coverage limits without guessing.'''
 def system_instruction(config):
     base = ID_SYSTEM if config.get('citation_mode') == 'evidence-id-v1' else SYSTEM
     return base + ('\n' + RETRIEVAL_GUIDANCE if config.get('retrieval_guidance', False) else '')
+
+
+def search_mode_instruction(capabilities):
+    if capabilities.get('search_modes'):
+        return 'Every search must set search_mode to one of: ' + ', '.join(capabilities['search_modes']) + '.'
+    return 'Candidate searches listed in tool_capabilities may use search_mode="candidate"; otherwise omit that field.'
 
 
 def read(path):
@@ -110,6 +127,8 @@ def positive(value, name, integer=False):
 
 
 def validate_config(config):
+    if 'task_focus' in config:
+        raise ValueError('task_focus was an experimental option; use its frozen harness for historical plans, or remove it when creating a new plan')
     if config.get('budget_policy', 'functionality-first-v1') not in ('functionality-first-v1', 'evidence-first-v1', 'legacy-v1'):
         raise ValueError('unknown budget_policy')
     if type(config.get('answer_review', False)) is not bool:
@@ -240,13 +259,19 @@ def command(call, arm, packet, task, remaining, trace=()):
     if not isinstance(call, dict):
         raise ValueError('tool must be an object')
     op = call.get('operation')
+    topic = arm in TOPIC_ARMS
+    guided = topic or arm == 'lexical-guided'
     fields = {'discover': set(), 'sync': {'bundle'}, 'browse': {'reference', 'cursor'},
               'read': {'reference', 'generation', 'cursor'},
               'search': {'query', 'bundles', 'filters', 'search_mode', 'cursor'}}
     if op not in fields or set(call) - fields[op] - {'operation'}:
         raise ValueError('unsupported operation or fields')
-    indexed = arm in ('indexed-context', 'candidate-context', 'indexed-recovery', 'lexical-sync', 'lexical-guided')
-    if 'search_mode' in call and (arm != 'indexed-recovery' or call['search_mode'] != 'candidate'
+    indexed = arm in ('indexed-context', 'candidate-context', 'indexed-recovery', 'lexical-sync', 'lexical-guided', 'topic-auto', 'topic-lexical')
+    if arm == 'topic-agent-select':
+        if op == 'search' and call.get('search_mode') not in ('metadata', 'strict', 'lexical'):
+            raise ValueError('topic-agent-select requires metadata, strict or lexical search_mode')
+        indexed = (op == 'search' and call['search_mode'] != 'metadata') or (op == 'read' and 'generation' in call)
+    elif 'search_mode' in call and (arm != 'indexed-recovery' or call['search_mode'] != 'candidate'
                                 or not scan_recovery_available(call, trace)):
         raise ValueError('candidate fallback requires indexed-recovery and a disclosed SCAN_LIMIT for the same search')
     limits = packet['limits'] | task.get('limits', {})
@@ -254,14 +279,14 @@ def command(call, arm, packet, task, remaining, trace=()):
     if op == 'discover':
         args = ['context']
     elif op == 'sync':
-        if arm not in ('lexical-sync', 'lexical-guided') or call.get('bundle') not in bundles:
-            raise ValueError('sync requires lexical-sync or lexical-guided and a registered bundle')
-        if arm == 'lexical-guided':
-            enforce_recovery(call, trace)
+        if not (arm == 'lexical-sync' or guided) or call.get('bundle') not in bundles:
+            raise ValueError('sync requires an authorized strategy and a registered bundle')
+        if guided:
+            enforce_recovery(call, trace, topic=topic)
         return ['--format', 'json', 'sync', call['bundle'], '--max-scan', str(limits['max_scan_per_call'])]
     elif op in ('read', 'browse'):
-        if op == 'browse' and arm not in ('browse-read', 'metadata-explore', 'lexical-guided'):
-            raise ValueError('browse requires browse-read, metadata-explore or lexical-guided')
+        if op == 'browse' and not (arm in ('browse-read', 'metadata-explore') or guided):
+            raise ValueError('browse is not allowed in this strategy')
         ref = call.get('reference', '')
         if not isinstance(ref, str) or not ref.startswith('@') or ref[1:].split('/')[0] not in bundles or '\\' in ref or '..' in ref.split('/'):
             raise ValueError('reference must address a registered bundle')
@@ -287,6 +312,14 @@ def command(call, arm, packet, task, remaining, trace=()):
         if not isinstance(selected, list) or not selected or not all(isinstance(b, str) and b in bundles for b in selected):
             raise ValueError('search requires registered bundles')
         args = ['context', '--query', query, '--content'] if indexed else ['search', query]
+        if topic:
+            args = ['search', query]
+            if arm == 'topic-auto':
+                args += ['--strategy', 'auto']
+            elif arm == 'topic-lexical' or call.get('search_mode') == 'lexical':
+                args += ['--lexical', '--lexical-index', '--evidence']
+            elif call.get('search_mode') == 'strict':
+                args += ['--full-text', '--evidence']
         if 'cursor' in call:
             if not indexed or not isinstance(call['cursor'], str) or not call['cursor'] or call['cursor'].startswith('-'):
                 raise ValueError('search cursor requires indexed retrieval and a nonempty token')
@@ -305,21 +338,21 @@ def command(call, arm, packet, task, remaining, trace=()):
         args += ['--as-of', packet['as_of']]
         if arm == 'candidate-context' or call.get('search_mode') == 'candidate':
             args += ['--candidate-budget', str(limits['candidate_rows_per_call'])]
-    if arm == 'lexical-guided':
-        enforce_recovery(call, trace)
+    if guided:
+        enforce_recovery(call, trace, topic=topic)
     if op in ('browse', 'search'):
         args += ['--max-scan', str(limits['max_scan_per_call'])]
     # Content and total disclosed JSON are different budgets. Leave room for
     # envelope fields and evidence handles rather than rejecting a useful page.
     overhead = 1024
-    if arm == 'lexical-guided':
+    if guided:
         for event in trace:
             if event.get('tool', {}).get('operation') == op and event.get('stdout') and event.get('output_bytes'):
                 response = json.loads(event['stdout'])
                 used = response.get('budget', {}).get('content_bytes_used')
                 if isinstance(used, int):
                     overhead = max(overhead, event['output_bytes'] - used + event.get('host_evidence_bytes', 0))
-    content_budget = min(65536, max(1, remaining - overhead)) if arm == 'lexical-guided' else remaining
+    content_budget = min(65536, max(1, remaining - overhead)) if guided else remaining
     args += ['--budget-bytes', str(content_budget)]
     return ['--format', 'json', '--max-output-bytes', '1048576', *args]
 
@@ -452,7 +485,7 @@ def run(args):
             task = next(t for t in packet['tasks'] if t['id'] == row['task'])
             environment = packet['environments'][task['corpus']]
             limits = packet['limits'] | task.get('limits', {})
-            visible_tool = {k: v for k, v in TOOL.items() if k != 'search_mode'}
+            visible_tool = {k: v for k, v in TOOL.items() if k != 'search_mode' or row['arm'] == 'topic-agent-select'}
             messages = [{'role': 'system', 'content': {'instruction': system_instruction(config), 'tool': visible_tool,
                          'skill': skill_context(read(directory / 'skill.json'), config.get('skill_context', 'full')), 'strategy': row['arm'],
                          'strategy_policy': STRATEGIES[row['arm']],
@@ -468,6 +501,8 @@ def run(args):
                     remaining_tokens = min(remaining_tokens, config['total_token_limit'] - ledger['tokens'])
                 if remaining_time <= 0 or remaining_tokens <= 0:
                     result['status'] = 'run_budget_exhausted'
+                    result['budget_reason'] = ('session_time' if remaining_time <= 0 else
+                        'batch_tokens' if subscription and ledger['tokens'] >= config['total_token_limit'] else 'session_tokens')
                     break
                 reserve = None if subscription else config['request_cost_limit']
                 if exhausted():
@@ -484,7 +519,7 @@ def run(args):
                     'Stop retrieval when each requirement is supported or explicitly unresolved within the disclosed scope. '
                     'Do not re-search directly supported facts or spend the budget proving absence. '
                     'Continue only for a concrete evidence gap with a plausible permitted retrieval step. '
-                    'Candidate searches listed in tool_capabilities may use search_mode="candidate"; otherwise omit that field.'}}]
+                    + search_mode_instruction(capabilities)}}]
                 if config.get('retrieval_guidance', False):
                     request_messages[-1]['content']['retrieval_progress'] = retrieval_progress(result['trace'], row['arm'])
                 request = {'protocol': 'okf-model-adapter-v1', 'provider': config['provider'],
@@ -554,6 +589,7 @@ def run(args):
                     result['tokens'] += sum(counts)
                     ledger['tokens'] += sum(counts)
                     if subscription and sum(counts) > remaining_tokens:
+                        result['budget_reason'] = ('batch_tokens' if ledger['tokens'] > config['total_token_limit'] else 'session_tokens')
                         raise ObservedTokenLimit('completed request exceeded an observed token threshold')
                     if (not subscription and (cost > reserve or usage['output_tokens'] > request['max_output_tokens'])) or sum(counts) > remaining_tokens:
                         raise ValueError('adapter violated its cost/token contract')
@@ -741,7 +777,8 @@ def archive(args):
         snapshot = directory / 'harness' / name
         files['scripts/' + name] = snapshot.read_bytes() if snapshot.exists() else (ROOT / 'scripts' / name).read_bytes()
     for p in (directory / 'harness').glob('*'):
-        files['harness/' + p.name] = p.read_bytes()
+        if p.is_file():
+            files['harness/' + p.name] = p.read_bytes()
     for name in ('tasks.json', 'multi-bundle.json', 'agent-tasks.json', 'agent-tasks-v2.json'):
         files['fixtures/evaluation/' + name] = (ROOT / 'fixtures/evaluation' / name).read_bytes()
     checksums = {name: hashlib.sha256(data).hexdigest() for name, data in files.items()}

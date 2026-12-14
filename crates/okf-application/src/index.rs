@@ -517,7 +517,7 @@ impl App<'_> {
                 });
             match result {
                 Ok(stats) => available.push((binding, stats)),
-                Err(error) if single => return Err(error),
+                Err(error) if single && filter.topic_strategy.is_none() => return Err(error),
                 Err(error) => {
                     response.issue(&error, &format!("@{}", binding.name));
                     response.unavailable(&binding, filter.directory.as_deref().unwrap_or(""));
@@ -633,7 +633,7 @@ impl App<'_> {
                 });
             let snapshot = match result {
                 Ok(snapshot) => snapshot,
-                Err(error) if single => return Err(error),
+                Err(error) if single && filter.topic_strategy.is_none() => return Err(error),
                 Err(error) => {
                     response.issue(&error, &format!("@{name}"));
                     response.unavailable(&binding, filter.directory.as_deref().unwrap_or(""));
@@ -832,6 +832,22 @@ impl App<'_> {
         for ((score, item), frequencies) in candidates.iter_mut().zip(lexical_frequencies) {
             if let Some(frequencies) = frequencies {
                 *score = ranker.score(&frequencies);
+                if filter.topic_strategy.is_some() {
+                    let exact = ["id", "title"].into_iter().any(|field| {
+                        item[field].as_str().is_some_and(|value| {
+                            value.to_lowercase() == query.trim().to_lowercase()
+                        })
+                    });
+                    if exact {
+                        *score *= 2.0;
+                    }
+                    item["exact_name_match"] = json!(exact);
+                    item["selection_reason"] = json!(format!(
+                        "{}; exact ID/title multiplier {}",
+                        item["selection_reason"].as_str().unwrap_or_default(),
+                        if exact { 2 } else { 1 }
+                    ));
+                }
                 item["score"] = json!(score);
             }
         }
@@ -909,6 +925,9 @@ impl App<'_> {
         response.page["returned"] = json!(items.len());
         response.page["total"] = if complete { json!(total) } else { Value::Null };
         response.data["items"] = json!(items);
+        if filter.topic_strategy.is_some() {
+            response.data["coverage_complete"] = json!(complete);
+        }
         response.data["coverage_gaps"] = json!({"unselected_matches":total-response.data["items"].as_array().unwrap().len(),"live_files_checked":false});
         response.budget = json!({"content_bytes_limit":options.budget,"content_bytes_used":used,"scan_limit":scan_limit,"indexed_documents_scanned":scanned});
         if filter.lexical {

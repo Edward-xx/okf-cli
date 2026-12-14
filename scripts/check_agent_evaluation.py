@@ -42,6 +42,18 @@ def fake_adapter():
 
 
 class HostChecks(unittest.TestCase):
+    def test_removed_experiment_cannot_silently_change_a_plan(self):
+        for value in (True, False, 'true'):
+            with self.assertRaisesRegex(ValueError, 'experimental option'):
+                agent.validate_config({'task_focus': value})
+
+    def test_failure_categories_do_not_hide_budget_or_unrun_cases(self):
+        for status, success, expected in [('answered', False, 'task'), ('answered', True, None),
+                ('answered', None, None), ('run_budget_exhausted', False, 'budget'),
+                ('not_run_usage_limit', None, 'not_executed'), ('model_timeout', False, 'operational'),
+                (None, None, None)]:
+            self.assertEqual(score.failure_kind(status, success), expected)
+
     def setUp(self):
         self.packet = {'limits': {'max_scan_per_call': 1000, 'candidate_rows_per_call': 10000},
                        'as_of': '2030-01-01T00:00:00Z',
@@ -156,8 +168,12 @@ class HostChecks(unittest.TestCase):
                 f'prepared/{name}.json': agent.sha(plan / f'prepared/{name}.json')
                 for name in ('tasks', 'grading', 'manifest')}})
             complete = root / 'complete.zip'
+            cache = plan / 'harness/__pycache__'
+            cache.mkdir(parents=True)
+            (cache / 'derived.pyc').write_bytes(b'derived cache, not an audit source')
             agent.archive(argparse.Namespace(plan=plan, output=complete))
             with zipfile.ZipFile(complete) as archive:
+                self.assertFalse(any('__pycache__' in name for name in archive.namelist()))
                 name = 'corpora/single/book/note.md'
                 self.assertEqual(archive.read(name), raw)
                 self.assertEqual(json.loads(archive.read('SHA256SUMS.json'))[name], agent.sha(source))
@@ -501,6 +517,9 @@ def integration(binary):
         result = agent.read(args.output / 'runs/run-0001/result.json')
         assert result['status'] == 'answered' and all(result['citation_checks'])
         assert 'ref' in result['submitted_final']['citations'][0]
+        for request_path in (args.output / 'runs/run-0001').glob('request-*.json'):
+            messages = agent.read(request_path)['messages']
+            assert 'task_focus' not in messages[-1]['content']
     print('Agent evaluation integration passed: six sessions, paired grading, evidence and cost limits (no model calls)')
 
 

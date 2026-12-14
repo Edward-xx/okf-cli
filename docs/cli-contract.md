@@ -58,6 +58,39 @@
 
 `read --raw` 与 `--indexed` 互斥；`--generation` 必须与 `--indexed` 同用。`search --full-text` 必须指定 `--bundle`；`context --content` 必须同时指定 `--query` 和 `--bundle`。概览不接受 `--max-scan` 或搜索筛选条件；`--candidate-budget` 只用于两种索引查询。`--cursor` 用于 `browse`、`read` 和索引搜索／查询上下文；实时元数据搜索与关系查询不接受游标。
 
+## 统一主题检索
+
+```sh
+okf context --format json
+okf search "令牌过期后如何恢复登录" --strategy auto --bundle handbook --format json
+```
+
+先根据已披露包描述选范围。`auto` 首版仅代表 `topic-v1` 确定性流水线，不调用模型分类、不生成答案、不自动同步或刷新。必须指定至少一个 `--bundle`；与 `--full-text`、`--lexical`、`--lexical-index`、`--candidate-budget`、`--evidence` 互斥。旧命令默认值与匹配语义不变。
+
+流水线复用 `bm25-v1` 的部分词项召回和扫描范围：ID、标题、描述、类型、标签整体权重 3，正文权重 1；完整 ID 或标题与去首尾空白后的查询忽略大小写相等时，分数乘以 2，其他候选仍然保留。最多 64 个不同词项，超出时拆分问题。首版不增加标题／标签独立词频存储，也不推断同义词或跨语言语义。
+
+完整名称加权只作用于已被词法召回的候选，不是独立的精确名称召回通道。改写查询时应保留标识符拼写：将 `refreshToken` 改成 `REFRESHTOKEN` 会丢失 CamelCase 边界，可能零命中。此边界与既有 lexical 分词一致。
+
+名称匹配的 2 倍系数是首版固定启发式，尚无独立消融证据证明该系数改善任务效果；它不代表经过调优的最优权重。统一入口的价值首先是稳定的调用和恢复契约，不据此宣称优于显式 lexical。
+
+默认使用持久化词法索引；旧库或失效派生数据回退扫描，逐包披露实际后端。默认启用 `windows-sources-v1` 证据补全：主窗口最多 512 字节，补充原文字节上限 2048，完整条目共用 `--budget-bytes`。关系扩展保持现有 `context --relations` 显式操作。原文哈希、字节范围、generation、生命周期和独立来源沿用索引契约。
+
+`data.retrieval_strategy="topic-v1"`；`data.topic` 提供策略版本、实际逐包检索步骤与后端、排名规则、证据配置和实际筛选。`filter_basis="caller_supplied_unverified"` 表示 CLI 执行调用方传入的筛选，不能验证其依据。Agent 不应将猜测的主题标签／类型升级为硬筛选；已发现某类型也不能证明它覆盖全部所需知识。
+
+`data.recovery` 的各维度独立，`conditions` 可以同时包含多个诊断：
+
+| 字段或条件 | 含义与动作 |
+| --- | --- |
+| `coverage_complete` | 选定索引概念范围是否扫描完成；不证明实时文件已检查，也不保证所有相关语义被召回 |
+| `INDEX_MISSING` | 返回逐包同步建议（需已有授权）及实时 browse 入口；即使单包缺索引也返回 partial、退出码 7，不计为完整零命中 |
+| `SCAN_LIMIT` / `CANDIDATE_LIMIT` | 缩小已发现目录或在预算内扩大扫描，重新查询；主题模式不使用旧 AND 候选索引 |
+| `has_more_results` / `RESULT_LIMIT` | 用 `page.next_cursor` 继续已召回候选，不能继续未完成的扫描 |
+| `empty_scope` / `NO_MATCHES_IN_SCOPE` | 完整选定范围内零词法命中；按已发现术语改写、拆分或浏览，不能证明语义上无答案 |
+| `evidence_limited` | 窗口／来源／条目预算导致披露不足，按 `next` 补读原文；false 也不代表足以回答 |
+| `REVISION_CHANGED` | 退出码 6，清除 cursor 后重新查询，不能混用快照 |
+
+`next` 中的搜索操作保留 `strategy=auto` 和筛选，读操作保留 generation。cursor 绑定原查询、策略版本、包身份、筛选、评估时间及扫描预算，并验证结果快照；页大小和披露预算可在宿主允许范围内调整。CLI 不自动裁决证据冲突或答案充分性，`answer_sufficiency="caller_judgment"` 明确交由 Agent 判断。不按固定 BM25 阈值或固定零命中次数停止。
+
 ## 全局选项
 
 | 选项 | 默认值 | 含义 |

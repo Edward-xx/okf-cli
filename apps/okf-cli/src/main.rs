@@ -115,13 +115,16 @@ enum Command {
         #[command(flatten)]
         page: ReadArgs,
     },
-    /// Search live metadata, or synchronized bodies with --full-text.
+    /// Search metadata, strict full text, or topics with --strategy auto.
     Search {
         query: String,
         #[arg(long = "bundle")]
         bundles: Vec<String>,
         #[arg(long, requires = "bundles")]
         full_text: bool,
+        /// Deterministic topic retrieval with BM25, exact-name boost and evidence.
+        #[arg(long, value_parser = ["auto"], requires = "bundles", conflicts_with_all = ["full_text", "lexical", "lexical_index", "candidate_budget", "evidence"])]
+        strategy: Option<String>,
         #[arg(long)]
         cursor: Option<String>,
         #[command(flatten)]
@@ -304,6 +307,7 @@ struct FilterArgs {
 impl FilterArgs {
     fn value(&self) -> okf_application::SearchFilter {
         okf_application::SearchFilter {
+            topic_strategy: None,
             relations: false,
             lexical: self.lexical,
             lexical_index: self.lexical_index,
@@ -647,6 +651,10 @@ fn run(cli: &Cli, control: &RequestControl) -> Result<Response> {
                 ..
             }
             | Command::Context { content: true, .. }
+            | Command::Search {
+                strategy: Some(_),
+                ..
+            }
             | Command::Search {
                 filters: FilterArgs { lexical: true, .. },
                 ..
@@ -1069,9 +1077,22 @@ fn run(cli: &Cli, control: &RequestControl) -> Result<Response> {
             bundles,
             page,
             full_text,
+            strategy,
             cursor,
             filters,
         } => {
+            if strategy.is_some() {
+                let mut options = page.options();
+                options.max_scan = page.scan.max_scan.unwrap_or(usize::MAX);
+                options.cursor = cursor.clone();
+                return app.topic_search(
+                    query,
+                    bundles,
+                    &options,
+                    &SqliteIndex::open(&home.join("content.sqlite"))?,
+                    &filters.value(),
+                );
+            }
             if filters.evidence && !(*full_text || filters.lexical) {
                 return Err(Error::new(
                     "INVALID_ARGUMENT",
