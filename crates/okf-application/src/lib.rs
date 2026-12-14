@@ -1,14 +1,19 @@
 //! Application use cases depend on ports, never on an OS or storage implementation.
 mod candidates;
 mod control;
+mod evidence;
+mod excerpts;
 pub use candidates::{
     candidate_data, trigrams, CandidateRequest, CandidateSelection, MAX_DOCUMENT_GRAMS,
     MAX_POSTINGS,
 };
 mod filter;
 mod index;
+mod lexical_index;
+pub use lexical_index::{LexicalRequest, LexicalSelection};
 mod neighbors;
 mod quality;
+mod relations;
 mod resources;
 pub use filter::SearchFilter;
 pub use index::{

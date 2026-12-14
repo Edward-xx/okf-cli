@@ -36,7 +36,7 @@ def main():
              and entry['path'].startswith(bundle + '/') and entry['path'].endswith('.md')]
     if not paths:
         raise ValueError(f'empty bundle: {repo}/{bundle}')
-    extras = source['licenses'] + ([source['spec']] if source['track'] else [])
+    extras = source['licenses'] + source.get('references', []) + ([source['spec']] if source['track'] else [])
     blobs = {entry['path']: entry['sha'] for entry in tree['tree'] if entry['type'] == 'blob'}
 
     def download(path):
@@ -48,7 +48,7 @@ def main():
         if git_hash != blobs[path]:
             raise ValueError(f'Git blob hash mismatch: {path}')
         relative = f'{name}/bundle/{path[len(bundle) + 1:]}' if path.startswith(bundle + '/') else f'{name}/{path}'
-        return {'path': relative, 'source_path': path, 'sha256': hashlib.sha256(data).hexdigest()}, data
+        return {'path': relative, 'source_path': path, 'sha256': hashlib.sha256(data).hexdigest(), 'git_blob': git_hash}, data
 
     with ThreadPoolExecutor(max_workers=6) as pool:
         downloaded = list(pool.map(download, sorted(set(paths + extras))))

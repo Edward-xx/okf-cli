@@ -4,7 +4,13 @@ use serde_json::Value;
 /// Directory selection and exact metadata filters; OR within a field, AND across fields.
 #[derive(Debug, Default, serde::Serialize)]
 pub struct SearchFilter {
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub relations: bool,
     pub lexical: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub lexical_index: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub evidence: bool,
     pub candidate_budget: Option<usize>,
     pub directory: Option<String>,
     pub types: Vec<String>,
@@ -16,6 +22,13 @@ pub struct SearchFilter {
 }
 impl SearchFilter {
     pub fn validate(&self) -> okf_core::Result<()> {
+        if self.lexical_index && !self.lexical {
+            return Err(okf_core::Error::new(
+                "INVALID_ARGUMENT",
+                "--lexical-index requires --lexical",
+                2,
+            ));
+        }
         if self.lexical && self.candidate_budget.is_some() {
             return Err(okf_core::Error::new(
                 "INVALID_ARGUMENT",

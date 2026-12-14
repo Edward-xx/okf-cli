@@ -261,6 +261,43 @@ class IndexedSearchSchemaChecks(unittest.TestCase):
                 with self.assertRaises(ValidationError):
                     self.validator.validate(response)
 
+    def test_optional_evidence_contract_and_source_limits(self):
+        response = next(self.responses())
+        item = response['data']['items'][0]
+        response['data']['evidence_strategy'] = 'windows-sources-v1'
+        fragment = dict(item['snippet'], role='footnote', label='n',
+                        content_sha256=item['content_sha256'], generation=item['generation'])
+        item['evidence'] = {
+            'strategy': 'windows-sources-v1', 'fragments': [fragment],
+            'text_bytes_limit': 2048, 'text_bytes_used': 20,
+            'selection_complete': True, 'sources_complete': True,
+            'omitted_body_windows': 0, 'omitted_sources': 0, 'unresolved_footnotes': [],
+        }
+        self.validator.validate(response)
+        for key, value in [('text_bytes_used', 2049), ('selection_complete', 'true'),
+                           ('omitted_sources', 1), ('unresolved_footnotes', ['missing']),
+                           ('fragments', [fragment] * 13), ('strategy', 'unknown')]:
+            broken = deepcopy(response)
+            broken['data']['items'][0]['evidence'][key] = value
+            with self.subTest(key=key):
+                with self.assertRaises(ValidationError):
+                    self.validator.validate(broken)
+        for key in ('label', 'path', 'content_sha256', 'generation', 'byte_start', 'text'):
+            broken = deepcopy(response)
+            del broken['data']['items'][0]['evidence']['fragments'][0][key]
+            with self.subTest(missing=key):
+                with self.assertRaises(ValidationError):
+                    self.validator.validate(broken)
+        broken = deepcopy(response)
+        del broken['data']['items'][0]['evidence']
+        with self.assertRaises(ValidationError):
+            self.validator.validate(broken)
+        fragment.update(role='declared_sources', field='/sources', location_scope='frontmatter', referenced_source_ids=['n'])
+        self.validator.validate(response)
+        fragment['location_scope'] = 'source-entry'
+        with self.assertRaises(ValidationError):
+            self.validator.validate(response)
+
     def test_errors_and_other_commands_do_not_require_indexed_results(self):
         for response in self.responses():
             for data in ({}, {'mode': 'full_text'}):

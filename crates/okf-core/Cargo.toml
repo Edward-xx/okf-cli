@@ -12,3 +12,4 @@ sha2.workspace = true
 chrono.workspace = true
 pulldown-cmark.workspace = true
 percent-encoding.workspace = true
+unicase.workspace = true

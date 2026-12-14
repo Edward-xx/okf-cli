@@ -213,6 +213,10 @@ python scripts/score_agent_evaluation.py report target/verification/agent-v2-001
 
 报告保存逐次指标及分母、失败案例 ID、共同任务汇总和成对差异。`complete` 表示计划中各运行已有可判定的评分，并不表示全部任务成功，也不表示对一般任务有效；`human_review_complete` 独立表示人工复核是否完成。准备失败、工具失败等保留在结果里，不能通过删去失败运行美化完成率。
 
+## 从轨迹生成维护提案
+
+评测后可将明确选择的单个或多个 `result.json` 交给仓库工具 `scripts/propose_maintenance.py`。它只分析已披露 CLI 调用，不读取最终答案或评分标签，也不自动修改知识包。输入契约、审阅步骤和独立修改前后回归见 [维护反馈](maintenance-feedback.md)；维护发现输入与后续质量评测题目应保持隔离。
+
 ## 发布与离线验证
 
 ```sh

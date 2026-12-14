@@ -131,6 +131,21 @@ pub struct Markdown {
     pub links: Vec<BodyLink>,
     pub diagnostics: Vec<Diagnostic>,
     pub truncated: bool,
+    pub footnotes: Vec<FootnoteReference>,
+    pub definitions: Vec<FootnoteDefinition>,
+    pub definitions_complete: bool,
+}
+
+#[derive(Debug)]
+pub struct FootnoteReference {
+    pub label: String,
+    pub location: ByteRange,
+}
+
+#[derive(Debug)]
+pub struct FootnoteDefinition {
+    pub label: String,
+    pub location: ByteRange,
 }
 
 struct Footnote {
@@ -162,6 +177,17 @@ pub fn body_truncation_warning(path: &str) -> Diagnostic {
 }
 
 impl Markdown {
+    /// Use the same Unicode case folding as pulldown-cmark for definitions.
+    /// Ambiguous duplicate labels remain unresolved rather than choosing one.
+    pub fn footnote_definition(&self, label: &str) -> Option<&FootnoteDefinition> {
+        let mut matches = self
+            .definitions
+            .iter()
+            .filter(|definition| unicase::eq(definition.label.as_str(), label));
+        let first = matches.next()?;
+        matches.next().is_none().then_some(first)
+    }
+
     /// `body_start` and returned ranges address the unmodified complete file.
     pub fn parse(
         raw: &str,
@@ -169,7 +195,10 @@ impl Markdown {
         document: &str,
         frontmatter: Option<&Map<String, Value>>,
     ) -> Self {
-        let mut result = Self::default();
+        let mut result = Self {
+            definitions_complete: true,
+            ..Self::default()
+        };
         let mut references = vec![];
         let mut text: Option<Range<usize>> = None;
         let mut image_depth = 0;
@@ -281,36 +310,51 @@ impl Markdown {
                         result.truncated = true;
                     }
                 }
+                Event::Start(Tag::FootnoteDefinition(label)) => {
+                    if result.definitions.len() < MAX_REFERENCES {
+                        result.definitions.push(FootnoteDefinition {
+                            label: label.into_string(),
+                            location: byte_range(range, body_start),
+                        });
+                    } else {
+                        result.definitions_complete = false;
+                    }
+                }
                 _ => {}
             }
         }
         if let Some(previous) = text.take() {
             collect_undefined(body, previous, &mut references, &mut result.truncated);
         }
-        if frontmatter.is_some() {
-            for Footnote {
-                label,
-                range,
-                defined,
-            } in references
-            {
-                let location = byte_range(range, body_start);
-                if !sources.contains(label.as_str()) {
-                    result.warn(body_warning(
-                        "UNRESOLVED_SOURCE",
-                        format!("footnote [^{label}] matches no sources[].id"),
-                        document,
-                        location.clone(),
-                    ));
-                }
-                if !defined {
-                    result.warn(body_warning(
-                        "UNDEFINED_FOOTNOTE",
-                        format!("footnote [^{label}] has no definition"),
-                        document,
-                        location,
-                    ));
-                }
+        for Footnote {
+            label,
+            range,
+            defined,
+        } in references
+        {
+            let location = byte_range(range, body_start);
+            result.footnotes.push(FootnoteReference {
+                label: label.clone(),
+                location: location.clone(),
+            });
+            if frontmatter.is_none() {
+                continue;
+            }
+            if !sources.contains(label.as_str()) {
+                result.warn(body_warning(
+                    "UNRESOLVED_SOURCE",
+                    format!("footnote [^{label}] matches no sources[].id"),
+                    document,
+                    location.clone(),
+                ));
+            }
+            if !defined {
+                result.warn(body_warning(
+                    "UNDEFINED_FOOTNOTE",
+                    format!("footnote [^{label}] has no definition"),
+                    document,
+                    location,
+                ));
             }
         }
         if let Some(computation) = computation {

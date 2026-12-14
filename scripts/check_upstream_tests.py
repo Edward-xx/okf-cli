@@ -170,6 +170,7 @@ class UpstreamChecks(unittest.TestCase):
 
     def test_refresh_pins_spec_and_preserves_other_sources(self):
         self.source['licenses'] = ['LICENSE']
+        self.source['references'] = ['FORMAT.md']
         historical = {**self.source, 'name': 'google', 'track': False}
         self.write_manifest([historical, self.source])
         data = b'original\r\nbytes\n'
@@ -177,7 +178,7 @@ class UpstreamChecks(unittest.TestCase):
         def fetch(url):
             if '/git/trees/' in url:
                 self.assertIn('c' * 40, url)
-                return tree({p: blob_sha for p in ('SPEC.md', 'LICENSE', 'bundle/index.md')})
+                return tree({p: blob_sha for p in ('SPEC.md', 'LICENSE', 'FORMAT.md', 'bundle/index.md')})
             return {'encoding': 'base64', 'content': base64.b64encode(data).decode()}
         with patch.object(downloader, 'ROOT', self.fixtures), patch.object(downloader, 'fetch', side_effect=fetch), \
                 patch('sys.argv', ['fetch-fixtures.py', '--source', 'official', '--commit', 'c' * 40]):
@@ -185,10 +186,19 @@ class UpstreamChecks(unittest.TestCase):
         manifest = json.loads((self.fixtures / 'manifest.json').read_text())
         self.assertEqual(manifest[0], historical)
         self.assertEqual(manifest[1]['commit'], 'c' * 40)
-        self.assertEqual(len(manifest[1]['files']), 3)
+        self.assertEqual(len(manifest[1]['files']), 4)
+        self.assertEqual((self.fixtures / 'official/FORMAT.md').read_bytes(), data)
+        self.assertTrue(all(f['git_blob'] == blob_sha for f in manifest[1]['files']))
         self.assertEqual((self.fixtures / 'official/SPEC.md').read_bytes(), data)
         self.assertEqual((self.fixtures / 'official/bundle/index.md').read_bytes(), data)
         self.assertNotIn(b'\r', (self.fixtures / 'manifest.json').read_bytes())
+
+    def test_git_blob_identity_is_independent_of_sha256(self):
+        self.source['files'][0]['git_blob'] = '0' * 40
+        self.write_manifest([self.source])
+        report = self.audit()
+        self.assertEqual(report['status'], 'check_failed')
+        self.assertIn('Git blob identity mismatch', report['sources'][0]['error'])
 
     def test_refresh_failure_does_not_write_baseline(self):
         self.source['licenses'] = []

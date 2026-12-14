@@ -9,6 +9,8 @@ use std::{path::Path, time::Duration};
 pub struct SqliteIndex(Connection);
 #[path = "candidate_index.rs"]
 mod candidates;
+#[path = "lexical_index.rs"]
+mod lexical;
 impl SqliteIndex {
     pub fn open_read_only(path: &Path) -> Result<Self> {
         if !path.try_exists().map_err(Error::io)? {
@@ -72,6 +74,7 @@ impl SqliteIndex {
         connection
             .execute_batch(candidates::SCHEMA)
             .map_err(Error::io)?;
+        lexical::schema(&connection)?;
         Ok(Self(connection))
     }
 }
@@ -280,6 +283,13 @@ impl SqliteIndex {
     }
 }
 impl Index for SqliteIndex {
+    fn lexical(
+        &self,
+        key: &str,
+        request: &okf_application::LexicalRequest<'_>,
+    ) -> Result<Option<okf_application::LexicalSelection>> {
+        lexical::select(self, key, request)
+    }
     fn candidates(
         &self,
         key: &str,
@@ -316,6 +326,14 @@ impl Index for SqliteIndex {
             interruption: None,
         };
         let mut entries = vec![];
+        let check_lexical = match lexical::valid(&tx, key, &header.generation, true) {
+            Ok(present) => present,
+            Err(error) => {
+                report.failures += 1;
+                report.findings.push((String::new(), error));
+                false
+            }
+        };
         let check_candidates = match candidates::header_valid(&tx, key, &header.generation) {
             Ok(present) => present,
             Err(error) => {
@@ -358,7 +376,7 @@ impl Index for SqliteIndex {
             let stored_concept: bool = row.get(5).map_err(Error::io)?;
             report.documents_checked += 1;
             report.bytes_checked += bytes;
-            let mut finding = |code, message| {
+            let mut finding = |code: &str, message: &str| {
                 report.failures += 1;
                 if report.findings.len() < 100 {
                     report
@@ -394,6 +412,11 @@ impl Index for SqliteIndex {
                             candidates::verify_document(&tx, key, &path, &raw, &hash)
                         {
                             finding("INDEX_CANDIDATES_CORRUPT", &error.message);
+                        }
+                    }
+                    if check_lexical {
+                        if let Err(error) = lexical::verify_document(&tx, key, &path, &raw, &hash) {
+                            finding("INDEX_LEXICAL_CORRUPT", &error.message);
                         }
                     }
                 }
@@ -532,12 +555,14 @@ impl Index for SqliteIndex {
             params![key,snapshot.generation,snapshot.upstream_revision,snapshot.checked_at,directories]).map_err(Error::io)?;
         directory_inventory(&tx, key)?;
         candidates::publish(&tx, key, snapshot, control)?;
+        lexical::publish(&tx, key, snapshot, control)?;
         control.check()?;
         tx.commit().map_err(Error::io)
     }
     fn clear(&self, key: &str) -> Result<()> {
         let tx = self.0.unchecked_transaction().map_err(Error::io)?;
         candidates::clear(&tx, key)?;
+        lexical::clear(&tx, key)?;
         tx.execute("DELETE FROM documents WHERE bundle=?1", [key])
             .map_err(Error::io)?;
         tx.execute("DELETE FROM snapshots WHERE bundle=?1", [key])

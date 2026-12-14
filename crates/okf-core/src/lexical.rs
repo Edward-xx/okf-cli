@@ -9,51 +9,134 @@ fn cjk(c: char) -> bool {
 /// Singleton CJK runs stay searchable. No translation or synonym inference.
 pub fn tokens(text: &str) -> Vec<String> {
     let mut result = Vec::new();
+    visit_tokens(text, |token, _| {
+        result.push(token.to_owned());
+        true
+    });
+    result
+}
+
+/// Visit normalized tokens with their original UTF-8 byte ranges.
+/// Returning false stops enumeration; false is also returned to the caller.
+pub fn visit_tokens(
+    text: &str,
+    mut visit: impl FnMut(&str, std::ops::Range<usize>) -> bool,
+) -> bool {
     let mut word = String::new();
+    let mut word_start = 0;
     let mut asian = Vec::new();
-    let flush_word = |word: &mut String, out: &mut Vec<String>| {
-        if !word.is_empty() {
-            out.push(std::mem::take(word).to_lowercase());
-        }
-    };
-    let flush_asian = |run: &mut Vec<char>, out: &mut Vec<String>| {
-        if run.len() == 1 {
-            out.push(run[0].to_string());
-        } else {
-            out.extend(run.windows(2).map(|pair| pair.iter().collect()));
-        }
-        run.clear();
-    };
+    let flush_word =
+        |word: &mut String,
+         start,
+         end,
+         visit: &mut dyn FnMut(&str, std::ops::Range<usize>) -> bool| {
+            if !word.is_empty() && !visit(&std::mem::take(word).to_lowercase(), start..end) {
+                return false;
+            }
+            true
+        };
+    let flush_asian =
+        |run: &mut Vec<(usize, char)>,
+         visit: &mut dyn FnMut(&str, std::ops::Range<usize>) -> bool| {
+            if run.len() == 1 {
+                let (start, ch) = run[0];
+                if !visit(&ch.to_string(), start..start + ch.len_utf8()) {
+                    return false;
+                }
+            } else {
+                for pair in run.windows(2) {
+                    let token: String = pair.iter().map(|(_, ch)| ch).collect();
+                    if !visit(&token, pair[0].0..pair[1].0 + pair[1].1.len_utf8()) {
+                        return false;
+                    }
+                }
+            }
+            run.clear();
+            true
+        };
     let mut previous_lower = false;
-    for ch in text.chars() {
+    for (offset, ch) in text.char_indices() {
         if cjk(ch) {
-            flush_word(&mut word, &mut result);
-            asian.push(ch);
+            if !flush_word(&mut word, word_start, offset, &mut visit) {
+                return false;
+            }
+            asian.push((offset, ch));
         } else {
-            flush_asian(&mut asian, &mut result);
+            if !flush_asian(&mut asian, &mut visit) {
+                return false;
+            }
             // Keep combining marks attached to their word. In particular,
             // U+0130 lowercases to i + U+0307; query and source must agree.
             let combining = matches!(ch as u32, 0x0300..=0x036f | 0x1ab0..=0x1aff | 0x1dc0..=0x1dff | 0x20d0..=0x20ff | 0xfe20..=0xfe2f);
             if ch.is_alphanumeric() || (combining && !word.is_empty()) {
-                if ch.is_uppercase() && previous_lower {
-                    flush_word(&mut word, &mut result);
+                if ch.is_uppercase()
+                    && previous_lower
+                    && !flush_word(&mut word, word_start, offset, &mut visit)
+                {
+                    return false;
+                }
+                if word.is_empty() {
+                    word_start = offset;
                 }
                 word.push(ch);
-            } else {
-                flush_word(&mut word, &mut result);
+            } else if !flush_word(&mut word, word_start, offset, &mut visit) {
+                return false;
             }
         }
         previous_lower = ch.is_lowercase();
     }
-    flush_word(&mut word, &mut result);
-    flush_asian(&mut asian, &mut result);
-    result
+    flush_word(&mut word, word_start, text.len(), &mut visit) && flush_asian(&mut asian, &mut visit)
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Frequencies {
-    length: usize,
-    counts: Vec<usize>,
+    pub length: usize,
+    pub counts: Vec<usize>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CorpusStatistics {
+    pub documents: usize,
+    pub total_length: usize,
+    pub document_frequency: Vec<usize>,
+}
+
+/// Versioned, query-independent data. Field counts remain separate so weights
+/// are applied by the same bm25-v1 formula at query time.
+pub const TOKENIZER_VERSION: &str = "tokens-v1";
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TermVector {
+    pub metadata_length: usize,
+    pub body_length: usize,
+    pub terms: BTreeMap<String, (usize, usize)>,
+}
+
+pub fn term_vector(metadata: &str, body: &str) -> Option<TermVector> {
+    let mut result = TermVector {
+        metadata_length: 0,
+        body_length: 0,
+        terms: BTreeMap::new(),
+    };
+    for (text, metadata) in [(metadata, true), (body, false)] {
+        if !visit_tokens(text, |term, _| {
+            if term.len() > 1024 || (!result.terms.contains_key(term) && result.terms.len() == 4096)
+            {
+                return false;
+            }
+            let counts = result.terms.entry(term.to_owned()).or_default();
+            if metadata {
+                counts.0 += 1;
+                result.metadata_length += 1;
+            } else {
+                counts.1 += 1;
+                result.body_length += 1;
+            }
+            true
+        }) {
+            return None;
+        }
+    }
+    Some(result)
 }
 
 pub struct Bm25 {
@@ -64,6 +147,17 @@ pub struct Bm25 {
 }
 
 impl Bm25 {
+    pub fn merge_statistics(&mut self, statistics: &CorpusStatistics) {
+        self.documents += statistics.documents;
+        self.total_length += statistics.total_length;
+        for (frequency, count) in self
+            .document_frequency
+            .iter_mut()
+            .zip(&statistics.document_frequency)
+        {
+            *frequency += count;
+        }
+    }
     pub fn new(query: &str) -> Self {
         let terms: Vec<_> = tokens(query)
             .into_iter()
@@ -136,6 +230,34 @@ impl Bm25 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn token_ranges_preserve_original_unicode_and_identifier_bytes() {
+        let raw = "İ refreshToken 认证失败 中";
+        let mut observed = vec![];
+        assert!(visit_tokens(raw, |token, range| {
+            observed.push((token.to_owned(), raw[range].to_owned()));
+            true
+        }));
+        assert_eq!(
+            observed,
+            vec![
+                ("i\u{307}".into(), "İ".into()),
+                ("refresh".into(), "refresh".into()),
+                ("token".into(), "Token".into()),
+                ("认证".into(), "认证".into()),
+                ("证失".into(), "证失".into()),
+                ("失败".into(), "失败".into()),
+                ("中".into(), "中".into()),
+            ]
+        );
+        let mut count = 0;
+        assert!(!visit_tokens(raw, |_, _| {
+            count += 1;
+            count < 3
+        }));
+        assert_eq!(count, 3);
+    }
 
     #[test]
     fn tokenizes_cjk_and_identifiers_without_crossing_boundaries() {

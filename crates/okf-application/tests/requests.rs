@@ -122,6 +122,127 @@ struct InterruptingIndex {
     cancelled: Arc<AtomicBool>,
     calls: AtomicUsize,
 }
+
+struct RelationBoundaryIndex {
+    base: InterruptingIndex,
+    scenario: &'static str,
+    stats_calls: AtomicUsize,
+    loads: AtomicUsize,
+}
+impl okf_application::Index for RelationBoundaryIndex {
+    fn load(&self, _: &str) -> Result<Option<okf_application::Snapshot>> {
+        self.loads.fetch_add(1, Ordering::Relaxed);
+        assert_eq!(
+            self.scenario, "load-race",
+            "inventory must not load beyond its allowance"
+        );
+        Ok(Some(okf_application::Snapshot {
+            generation: "v2".into(),
+            upstream_revision: None,
+            checked_at: String::new(),
+            documents: vec![],
+            directories: Some(vec![]),
+        }))
+    }
+    fn stats(&self, key: &str) -> Result<Option<okf_application::IndexStats>> {
+        let mut stats = self.base.stats(key)?.unwrap();
+        if self.stats_calls.fetch_add(1, Ordering::Relaxed) > 0 {
+            match self.scenario {
+                "document-limit" => stats.documents = 3001,
+                "byte-limit" => stats.bytes = 8 * 1024 * 1024 + 1,
+                "stats-race" => stats.generation = "v2".into(),
+                _ => {}
+            }
+        }
+        Ok(Some(stats))
+    }
+    fn read(&self, _: &str, _: &str) -> Result<Option<okf_application::Snapshot>> {
+        unreachable!()
+    }
+    fn search(
+        &self,
+        key: &str,
+        generation: &str,
+        limit: usize,
+    ) -> Result<Option<okf_application::Snapshot>> {
+        self.base.search(key, generation, limit)
+    }
+    fn verify(
+        &self,
+        _: &str,
+        _: usize,
+        _: &RequestControl,
+    ) -> Result<Option<okf_application::IndexVerification>> {
+        unreachable!()
+    }
+    fn publish(&self, _: &str, _: Option<&str>, _: &okf_application::Snapshot) -> Result<()> {
+        unreachable!()
+    }
+    fn clear(&self, _: &str) -> Result<()> {
+        unreachable!()
+    }
+}
+
+#[test]
+fn relation_inventory_limits_and_generation_races_preserve_only_direct_evidence() {
+    for scenario in ["document-limit", "byte-limit", "stats-race", "load-race"] {
+        let cancelled = Arc::new(AtomicBool::new(false));
+        let control = RequestControl::new(Duration::from_secs(30), cancelled.clone());
+        let reader = Reader {
+            cancelled: cancelled.clone(),
+            calls: AtomicUsize::new(0),
+            stop_on_second: false,
+        };
+        let index = RelationBoundaryIndex {
+            base: InterruptingIndex {
+                cancelled,
+                calls: AtomicUsize::new(0),
+            },
+            scenario,
+            stats_calls: AtomicUsize::new(0),
+            loads: AtomicUsize::new(0),
+        };
+        let app = App {
+            registry: &Registry,
+            reader: &reader,
+            cache: &ObservationCache { fail: false },
+            now: Utc::now(),
+            control: &control,
+        };
+        let filter = okf_application::SearchFilter {
+            relations: true,
+            ..Default::default()
+        };
+        let response = app
+            .indexed_search_bundles_filtered(
+                "example",
+                &["book".into()],
+                &options(),
+                &index,
+                true,
+                &filter,
+            )
+            .unwrap();
+        assert_eq!(response.data["items"].as_array().unwrap().len(), 1);
+        assert_eq!(response.data["items"][0]["generation"], "v1");
+        assert!(response.data["related_items"]
+            .as_array()
+            .unwrap()
+            .is_empty());
+        assert_eq!(response.data["relation_expansion"]["complete"], false);
+        assert_eq!(
+            index.loads.load(Ordering::Relaxed),
+            usize::from(scenario == "load-race")
+        );
+        assert_eq!(reader.calls.load(Ordering::Relaxed), 0);
+        if scenario.ends_with("race") {
+            assert!(response
+                .diagnostics
+                .iter()
+                .any(|d| d.code == "INDEX_CHANGED"));
+        }
+    }
+}
 impl okf_application::Index for InterruptingIndex {
     fn verify(
         &self,

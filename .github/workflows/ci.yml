@@ -37,6 +37,13 @@ jobs:
             target/verification/lexical.json
             target/verification/lexical-existing.json
             target/verification/lexical-workflow.json
+            target/verification/lexical-index.json
+            target/verification/relations.json
+            target/verification/ecosystem.json
+            target/verification/maintenance-evaluation.json
+            target/verification/maintenance-discovery.json
+            target/verification/excerpts.json
+            target/verification/evidence.json
             target/verification/multi-bundle.json
             target/verification/budgets.json
             target/verification/budget-strategies.json

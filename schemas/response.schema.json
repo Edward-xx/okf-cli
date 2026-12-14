@@ -67,6 +67,34 @@
     }
   }],
   "$defs": {
+    "related_item": {
+      "allOf": [{"$ref": "#/$defs/search_card"}],
+      "required": ["root", "generation", "expansion_reason", "relation", "snippet", "excerpt_complete"],
+      "not": {"required": ["score"]},
+      "properties": {
+        "root": {"type": "string", "pattern": "^@[^/]+/"},
+        "generation": {"type": "string", "minLength": 1},
+        "expansion_reason": {"const": "explicit outgoing reference; no support or conflict inference"},
+        "excerpt_complete": {"type": "boolean"},
+        "snippet": {"$ref": "#/$defs/indexed_search_item/properties/snippet"},
+        "relation": {
+          "type": "object",
+          "required": ["from", "to", "direction", "generation", "evidence"],
+          "properties": {
+            "direction": {"const": "outgoing"},
+            "from": {"type": "string"}, "to": {"type": "string"}, "generation": {"type": "string"},
+            "evidence": {
+              "type": "object", "required": ["path", "content_sha256", "reference"],
+              "properties": {
+                "path": {"type": "string"},
+                "content_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+                "reference": {"type": "object", "required": ["kind", "destination"], "anyOf": [{"required": ["field"]}, {"required": ["location"]}]}
+              }
+            }
+          }
+        }
+      }
+    },
     "search_card": {
       "type": "object",
       "required": [
@@ -97,6 +125,7 @@
       "allOf": [{"$ref": "#/$defs/search_card"}],
       "required": ["generation", "score", "selection_reason", "snippet"],
       "properties": {
+        "evidence": {"$ref": "#/$defs/evidence"},
         "generation": {"type": "string", "minLength": 1},
         "score": {"type": "number", "minimum": 0},
         "selection_reason": {"type": "string", "minLength": 1},
@@ -111,6 +140,48 @@
           }
         }
       }
+    },
+    "evidence": {
+      "type": "object",
+      "required": ["strategy", "fragments", "text_bytes_limit", "text_bytes_used", "selection_complete", "sources_complete", "omitted_body_windows", "omitted_sources", "unresolved_footnotes"],
+      "properties": {
+        "strategy": {"const": "windows-sources-v1"},
+        "fragments": {"type": "array", "maxItems": 12, "items": {"$ref": "#/$defs/evidence_fragment"}},
+        "text_bytes_limit": {"enum": [2048, 8192]},
+        "text_bytes_used": {"type": "integer", "minimum": 0, "maximum": 8192},
+        "selection_complete": {"type": "boolean"},
+        "sources_complete": {"type": "boolean"},
+        "omitted_body_windows": {"type": "integer", "minimum": 0},
+        "omitted_sources": {"type": "integer", "minimum": 0},
+        "unresolved_footnotes": {"type": "array", "maxItems": 256, "uniqueItems": true, "items": {"type": "string", "minLength": 1}}
+      },
+      "allOf": [
+        {"if": {"properties": {"text_bytes_limit": {"const": 2048}}}, "then": {"properties": {"text_bytes_used": {"maximum": 2048}}}},
+        {"if": {"properties": {"sources_complete": {"const": true}}}, "then": {"properties": {"omitted_sources": {"const": 0}, "unresolved_footnotes": {"maxItems": 0}}}}
+      ],
+      "additionalProperties": false
+    },
+    "evidence_fragment": {
+      "type": "object",
+      "required": ["role", "path", "byte_start", "byte_end", "text", "content_sha256", "generation"],
+      "properties": {
+        "role": {"enum": ["body", "footnote", "declared_sources"]},
+        "path": {"type": "string", "minLength": 1},
+        "byte_start": {"type": "integer", "minimum": 0},
+        "byte_end": {"type": "integer", "minimum": 0},
+        "text": {"type": "string", "minLength": 1},
+        "content_sha256": {"type": "string", "maxLength": 64, "pattern": "^[0-9a-f]{64}$"},
+        "generation": {"type": "string", "minLength": 1},
+        "label": {"type": "string", "minLength": 1},
+        "field": {"const": "/sources"},
+        "location_scope": {"const": "frontmatter"},
+        "referenced_source_ids": {"type": "array", "maxItems": 256, "uniqueItems": true, "items": {"type": "string", "minLength": 1}}
+      },
+      "allOf": [
+        {"if": {"properties": {"role": {"const": "footnote"}}}, "then": {"required": ["label"]}},
+        {"if": {"properties": {"role": {"const": "declared_sources"}}}, "then": {"required": ["field", "location_scope", "referenced_source_ids"]}}
+      ],
+      "additionalProperties": false
     }
   },
   "required": [
@@ -144,7 +215,11 @@
     },
     "data": {
       "type": "object",
+      "dependentRequired": {"related_items": ["relation_expansion"], "relation_expansion": ["related_items"]},
       "allOf": [{
+        "if": {"required": ["evidence_strategy"]},
+        "then": {"properties": {"mode": {"const": "full_text"}, "evidence_strategy": {"const": "windows-sources-v1"}, "items": {"items": {"required": ["evidence"]}}}}
+      }, {
         "if": {"required": ["retrieval_strategy"], "properties": {"retrieval_strategy": {"const": "bm25-v1"}}},
         "then": {
           "required": ["query_terms", "ranking_scope"],
@@ -161,6 +236,29 @@
       }],
       "properties": {
         "directory": {"type": "string", "minLength": 1},
+        "related_items": {"type": "array", "maxItems": 6, "items": {"$ref": "#/$defs/related_item"}},
+        "relation_expansion": {
+          "type": "object",
+          "required": ["strategy", "scope", "complete", "roots_available", "roots_checked", "root_limit", "node_limit", "edges_per_root_limit", "known_omitted_targets", "unresolved_targets", "inventory_documents_limit", "inventory_bytes_limit", "inventory_documents_loaded", "inventory_bytes_loaded", "edges_returned", "content_bytes_limit", "content_bytes_used", "follows_incoming", "follows_cross_bundle"],
+          "properties": {
+            "strategy": {"const": "outgoing-one-hop-v1"},
+            "scope": {"const": "returned_page_roots_within_each_bundle"},
+            "complete": {"type": "boolean"},
+            "roots_available": {"type": "integer", "minimum": 0},
+            "roots_checked": {"type": "integer", "minimum": 0, "maximum": 3},
+            "root_limit": {"const": 3}, "node_limit": {"const": 6}, "edges_per_root_limit": {"const": 8},
+            "known_omitted_targets": {"type": "integer", "minimum": 0},
+            "unresolved_targets": {"type": "integer", "minimum": 0},
+            "inventory_documents_limit": {"const": 3000}, "inventory_bytes_limit": {"const": 8388608},
+            "inventory_documents_loaded": {"type": "integer", "minimum": 0, "maximum": 3000},
+            "inventory_bytes_loaded": {"type": "integer", "minimum": 0, "maximum": 8388608},
+            "edges_returned": {"type": "integer", "minimum": 0, "maximum": 24},
+            "content_bytes_limit": {"type": "integer", "minimum": 0, "maximum": 4096},
+            "content_bytes_used": {"type": "integer", "minimum": 0, "maximum": 4096},
+            "follows_incoming": {"const": false}, "follows_cross_bundle": {"const": false}
+          },
+          "additionalProperties": false
+        },
         "retrieval_strategy": {"enum": ["candidates-v1", "bm25-v1"]},
         "evaluated_at": {
           "type": "string",
@@ -330,6 +428,15 @@
           },
           "index_generation": {
             "type": "string"
+          },
+          "lexical_index": {
+            "type": "object",
+            "required": ["backend", "raw_documents_loaded"],
+            "properties": {
+              "backend": {"enum": ["persisted-v1", "scan"]},
+              "raw_documents_loaded": {"type": "integer", "minimum": 0}
+            },
+            "additionalProperties": false
           },
           "freshness": {
             "enum": [

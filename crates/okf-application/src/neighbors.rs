@@ -33,6 +33,27 @@ impl App<'_> {
             format!("{path}.md")
         };
         let (binding, snapshot) = self.snapshot(name, index)?;
+        self.snapshot_neighbors(
+            (reference, &path),
+            direction,
+            options,
+            &binding,
+            &snapshot,
+            false,
+        )
+    }
+
+    pub(crate) fn snapshot_neighbors(
+        &self,
+        target: (&str, &str),
+        direction: &str,
+        options: &ReadOptions,
+        binding: &crate::BundleBinding,
+        snapshot: &crate::Snapshot,
+        one_hop: bool,
+    ) -> Result<Response> {
+        let (reference, path) = target;
+        let name = &binding.name;
         if let Some(directories) = &snapshot.directories {
             let generation = crate::inventory_generation(
                 snapshot.upstream_revision.as_deref(),
@@ -81,7 +102,7 @@ impl App<'_> {
             }
         }
         let concepts: BTreeSet<_> = parsed.keys().copied().collect();
-        if !paths.contains(path.as_str()) {
+        if !paths.contains(path) {
             return Err(Error::new("NOT_FOUND", "file absent from index", 3));
         }
         let mut response = Response::new(
@@ -224,10 +245,10 @@ impl App<'_> {
         // Diagnose only the requested concept's replacement chain, with its own
         // disclosed bound. Never rewrite any source edge or stored reference.
         let mut chain = BTreeSet::new();
-        let mut at = path.clone();
+        let mut at = path.to_owned();
         let mut lifecycle_scanned = 0;
         let mut lifecycle_complete = true;
-        while let Some(doc) = parsed.get(at.as_str()) {
+        while let Some(doc) = parsed.get(at.as_str()).filter(|_| !one_hop) {
             if let Err(error) = self.control.check() {
                 lifecycle_complete = false;
                 response.partial(&error.code, &error.message);
@@ -315,14 +336,11 @@ impl App<'_> {
         response.data["items"] = json!(items);
         response.data["relationship_check"] = json!({"complete":complete,"scope":if direction == "outgoing" {"document"} else {"bundle"},"source_paths":"file_relative_with_versioned_fallback"});
         response.budget = json!({"scan_limit":options.max_scan,"indexed_documents_scanned":scanned,"inventory_documents_classified":snapshot.documents.len(),"content_bytes_limit":options.budget,"content_bytes_used":used});
-        crate::index::indexed_observation(&mut response, &binding, &snapshot, complete);
+        crate::index::indexed_observation(&mut response, binding, snapshot, complete);
         response.bundles[0]["coverage"]["graph"] =
             json!(if complete { "complete" } else { "partial" });
-        response.bundles[0]["coverage"]["scope"] = json!(if direction == "outgoing" {
-            path.as_str()
-        } else {
-            ""
-        });
+        response.bundles[0]["coverage"]["scope"] =
+            json!(if direction == "outgoing" { path } else { "" });
         Ok(response)
     }
 }

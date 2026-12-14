@@ -78,6 +78,14 @@ pub fn inventory_generation<'a>(
 }
 
 pub trait Index {
+    /// None means unavailable or invalidated derived data: use the raw scan.
+    fn lexical(
+        &self,
+        _key: &str,
+        _request: &crate::LexicalRequest<'_>,
+    ) -> Result<Option<crate::LexicalSelection>> {
+        Ok(None)
+    }
     fn candidates(
         &self,
         _key: &str,
@@ -433,6 +441,13 @@ impl App<'_> {
             query.split_whitespace().map(str::to_lowercase).collect()
         };
         filter.validate()?;
+        if filter.relations && !context {
+            return Err(Error::new(
+                "INVALID_ARGUMENT",
+                "relations require indexed context",
+                2,
+            ));
+        }
         if filter.lexical && terms.len() > 64 {
             return Err(Error::new(
                 "INVALID_ARGUMENT",
@@ -482,6 +497,9 @@ impl App<'_> {
         );
         if !single {
             response.data["generations"] = json!({});
+        }
+        if filter.evidence {
+            response.data["evidence_strategy"] = json!("windows-sources-v1");
         }
         let mut complete = true;
         let mut available = vec![];
@@ -552,11 +570,32 @@ impl App<'_> {
             // A failed adapter call may already have spent its allowance.
             unused_rows = 0;
             let mut candidate_complete = None;
+            let mut lexical_selection = None;
             let mut bundle_candidate_rows = 0;
             let result = self
                 .control
                 .check()
                 .and_then(|()| {
+                    if filter.lexical_index {
+                        if let Some(mut selection) = index.lexical(
+                            &binding.index_key(),
+                            &crate::LexicalRequest {
+                                generation: &stats.generation,
+                                terms: &terms,
+                                filter,
+                                evaluated_at,
+                                scan_limit: quota,
+                                control: self.control,
+                            },
+                        )? {
+                            let snapshot = Snapshot {
+                                documents: std::mem::take(&mut selection.snapshot.documents),
+                                ..selection.snapshot.clone()
+                            };
+                            lexical_selection = Some(selection);
+                            return Ok(Some(snapshot));
+                        }
+                    }
                     if let Some(row_limit) = row_quota {
                         return index
                             .candidates(
@@ -627,13 +666,19 @@ impl App<'_> {
                 );
             }
             let bundle_start = scanned;
+            if let Some(selection) = &lexical_selection {
+                scanned += selection.scanned;
+                ranker.merge_statistics(&selection.statistics);
+            }
             for document in &snapshot.documents {
                 if let Err(error) = self.control.check() {
                     bundle_complete = false;
                     response.issue(&error, &format!("@{name}"));
                     break;
                 }
-                scanned += 1;
+                if lexical_selection.is_none() {
+                    scanned += 1;
+                }
                 let doc = match Document::parse(&document.raw) {
                     Ok(doc) => doc,
                     Err(error) if single => return Err(error),
@@ -651,9 +696,13 @@ impl App<'_> {
                 let metadata = card.search_text();
                 let body = &document.raw[doc.body_start..];
                 let lower = body.to_lowercase();
-                let frequencies = filter
-                    .lexical
-                    .then(|| ranker.observe(&card.search_fields_text(), body));
+                let frequencies = if let Some(selection) = &mut lexical_selection {
+                    selection.frequencies.remove(&document.path)
+                } else {
+                    filter
+                        .lexical
+                        .then(|| ranker.observe(&card.search_fields_text(), body))
+                };
                 let matched_terms = frequencies.as_ref().map(|f| ranker.matched_terms(f));
                 if matched_terms.as_ref().is_some_and(Vec::is_empty)
                     || (!filter.lexical
@@ -673,14 +722,26 @@ impl App<'_> {
                     .iter()
                     .map(|t| if metadata.contains(t) { 5 } else { 1 })
                     .sum::<usize>();
-                let (start, end, boundaries_complete) = excerpt(
+                let selection = match crate::excerpts::select(
                     &document.raw,
                     doc.body_start,
-                    matched_terms.as_deref().unwrap_or(&terms),
-                    if context { 4096 } else { 512 },
-                    context,
-                );
-                if !boundaries_complete
+                    crate::excerpts::Query {
+                        terms: matched_terms.as_deref().unwrap_or(&terms),
+                        lexical: filter.lexical,
+                        limit: if context { 4096 } else { 512 },
+                        context,
+                    },
+                    self.control,
+                ) {
+                    Ok(selection) => selection,
+                    Err(error) => {
+                        bundle_complete = false;
+                        response.issue(&error, &format!("@{name}/{}", document.path));
+                        break;
+                    }
+                };
+                let (start, end) = (selection.start, selection.end);
+                if !selection.sections_complete
                     && !response
                         .diagnostics
                         .iter()
@@ -691,6 +752,14 @@ impl App<'_> {
                         "heading inventory truncated; excerpt boundaries may be incomplete",
                     );
                 }
+                if !selection.candidates_complete
+                    && !response
+                        .diagnostics
+                        .iter()
+                        .any(|d| d.code == "EXCERPT_LIMIT")
+                {
+                    response.partial("EXCERPT_LIMIT", "excerpt candidate budget reached; selected window may omit better evidence; read the indexed document");
+                }
                 let mut item = serde_json::to_value(card).map_err(Error::io)?;
                 item["bundle_id"] = json!(binding.id);
                 item["ref"] = json!(format!("@{name}/{id}"));
@@ -700,10 +769,47 @@ impl App<'_> {
                 item["score"] = json!(score);
                 item["selection_reason"] =
                     json!("all query terms matched; metadata matches rank above body-only matches");
+                if filter.evidence {
+                    let evidence = match crate::evidence::collect(
+                        crate::evidence::Source {
+                            raw: &document.raw,
+                            path: &document.path,
+                            hash: &document.hash,
+                            generation: &snapshot.generation,
+                            document: &doc,
+                        },
+                        &selection,
+                        crate::excerpts::Query {
+                            terms: matched_terms.as_deref().unwrap_or(&terms),
+                            lexical: filter.lexical,
+                            limit: if context { 4096 } else { 512 },
+                            context,
+                        },
+                        self.control,
+                    ) {
+                        Ok(evidence) => evidence,
+                        Err(error) => {
+                            bundle_complete = false;
+                            response.issue(&error, &format!("@{name}/{}", document.path));
+                            break;
+                        }
+                    };
+                    if evidence.incomplete
+                        && !response
+                            .diagnostics
+                            .iter()
+                            .any(|d| d.code == "EVIDENCE_INCOMPLETE")
+                    {
+                        response.partial("EVIDENCE_INCOMPLETE", "evidence windows or sources are incomplete; inspect per-item evidence and continue indexed reads");
+                    }
+                    item["evidence"] = evidence.value;
+                }
                 if let Some(matched) = matched_terms {
                     item["matched_terms"] = json!(matched);
                     item["selection_reason"] = json!("BM25 over scanned, filtered concepts; partial token match, not semantic entailment");
                 }
+                let reason = item["selection_reason"].as_str().unwrap_or_default();
+                item["selection_reason"] = json!(format!("{reason}; {}", selection.reason));
                 item["snippet"] = json!({"path":document.path,"byte_start":start,"byte_end":end,"text":&document.raw[start..end]});
                 candidates.push((score as f64, item));
                 lexical_frequencies.push(frequencies);
@@ -713,6 +819,9 @@ impl App<'_> {
             let observation = response.bundles.last_mut().unwrap();
             observation["coverage"]["scope"] = json!(filter.directory.as_deref().unwrap_or(""));
             observation["indexed_documents_scanned"] = json!(scanned - bundle_start);
+            if filter.lexical_index {
+                observation["lexical_index"] = json!({"backend": if lexical_selection.is_some() {"persisted-v1"} else {"scan"}, "raw_documents_loaded": snapshot.documents.len()});
+            }
             observation["scan_limit"] = json!(quota);
             if let Some(row_quota) = row_quota {
                 observation["candidate_rows_read"] = json!(bundle_candidate_rows);
@@ -827,6 +936,9 @@ impl App<'_> {
         response
             .bundles
             .sort_by(|a, b| a["alias"].as_str().cmp(&b["alias"].as_str()));
+        if filter.relations {
+            self.expand_relations(&mut response, options, evaluated_at, index)?;
+        }
         Ok(response)
     }
 
@@ -933,75 +1045,4 @@ pub(crate) fn indexed_observation(
         "upstream_revision":snapshot.upstream_revision,"index_generation":snapshot.generation,"checked_at":snapshot.checked_at,"freshness":"cached",
         "matches_binding_revision":snapshot.upstream_revision==binding.git.as_ref().map(|g|g.commit.clone()),
         "coverage":{"scope":"","metadata":if complete {"complete"} else {"partial"},"body":"complete","graph":"unknown"}}));
-}
-
-fn excerpt(
-    raw: &str,
-    body_start: usize,
-    terms: &[String],
-    limit: usize,
-    section: bool,
-) -> (usize, usize, bool) {
-    let mut offset = body_start;
-    let sections = okf_core::sections::Sections::parse(raw, body_start);
-    let mut hit = None;
-    for line in raw[body_start..].split_inclusive('\n') {
-        let lower = line.to_lowercase();
-        if let Some(normalized) = terms.iter().filter_map(|term| lower.find(term)).min() {
-            // Lowercasing can change UTF-8 length (for example U+0130). Map the
-            // normalized match back to original bytes before selecting a window.
-            let mut consumed = 0;
-            let original = line
-                .char_indices()
-                .find_map(|(index, ch)| {
-                    let width = ch.to_lowercase().map(char::len_utf8).sum::<usize>();
-                    let contains = normalized < consumed + width;
-                    consumed += width;
-                    contains.then_some(index)
-                })
-                .unwrap_or(0);
-            let heading = sections
-                .containing(offset + original)
-                .map_or(body_start, |h| h.start);
-            hit = Some((if section { heading } else { offset }, offset + original));
-            break;
-        }
-        offset += line.len();
-    }
-    let (mut start, hit) = hit.unwrap_or((body_start, body_start));
-    if hit - start >= limit {
-        start = hit;
-    }
-    let section_end = sections.containing(hit).map_or_else(
-        || {
-            sections
-                .headings
-                .iter()
-                .find(|h| h.start > hit)
-                .map_or(raw.len(), |h| h.start)
-        },
-        |h| h.end,
-    );
-    let mut end = (start + limit).min(section_end);
-    while !raw.is_char_boundary(end) {
-        end -= 1;
-    }
-    (start, end, sections.complete)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::excerpt;
-    #[test]
-    fn long_unicode_lines_keep_the_match_and_original_offsets() {
-        let raw = format!("# Heading\n{}İ认证 executor.resource 🙂", "前".repeat(1000));
-        for section in [false, true] {
-            let (start, end, complete) = excerpt(&raw, 0, &["认证".into()], 128, section);
-            assert!(complete);
-            assert!(raw[start..end].contains("认证"));
-            assert!(end - start <= 128);
-        }
-        let (start, end, _) = excerpt(&raw, 0, &["i\u{307}".into()], 128, false);
-        assert!(raw[start..end].starts_with('İ'));
-    }
 }

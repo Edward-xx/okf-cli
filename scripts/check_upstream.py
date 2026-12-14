@@ -97,6 +97,8 @@ def audit(online, fetcher=fetch, root=ROOT):
                 raw = (root / 'fixtures/upstream' / file['path']).read_bytes()
                 if hashlib.sha256(raw).hexdigest() != file['sha256']:
                     raise ValueError(f'fixture modified: {file["path"]}')
+                if 'git_blob' in file and hashlib.sha1(b'blob ' + str(len(raw)).encode() + b'\0' + raw).hexdigest() != file['git_blob']:
+                    raise ValueError(f'Git blob identity mismatch: {file["path"]}')
             result.update(local_hashes_valid=True, status='local_verified')
             if not online or not source['track']:
                 result['skip_reason'] = 'offline' if not online else 'historical_snapshot'
