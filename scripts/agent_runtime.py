@@ -109,7 +109,7 @@ def scan_recovery_available(call, trace):
     return False
 
 
-def recovery_state(trace):
+def recovery_state(trace, topic=False):
     """Derive navigation and recovery only from disclosed tool responses."""
     directories, roots, missing = set(), set(), set()
     searches, signatures, epochs = 0, set(), {}
@@ -145,7 +145,16 @@ def recovery_state(trace):
             signatures.add(search_signature(call, epochs))
             codes = {d.get('code') for d in response.get('diagnostics', [])}
             codes.add(data.get('error', {}).get('code'))
-            if 'INDEX_MISSING' in codes:
+            if topic:
+                for diagnostic in response.get('diagnostics', []):
+                    path = diagnostic.get('path', '') or ''
+                    if diagnostic.get('code') == 'INDEX_MISSING' and path.startswith('@') and path[1:] in call['bundles']:
+                        missing.add(path[1:])
+            if topic and 'REVISION_CHANGED' in codes:
+                for name in call['bundles']:
+                    epochs[name] = epochs.get(name, 0) + 1
+                reason = 'revision_changed'
+            elif 'INDEX_MISSING' in codes:
                 # Single-bundle errors are unambiguous; never guess which bundle failed.
                 if len(call['bundles']) == 1:
                     missing.add(call['bundles'][0])
@@ -168,14 +177,17 @@ def search_signature(call, epochs):
     # Case carries identifier boundaries in lexical tokenization: refreshToken
     # and refreshtoken are different searches, even though matching folds case.
     return json.dumps({'query': ' '.join(call['query'].split()),
+                       'search_mode': call.get('search_mode'),
                        'cursor': call.get('cursor'),
                        'bundles': sorted(set(call['bundles'])), 'filters': call.get('filters', {}),
                        'epochs': {b: epochs.get(b, 0) for b in sorted(set(call['bundles']))}}, sort_keys=True)
 
 
-def enforce_recovery(call, trace):
-    state = recovery_state(trace)
+def enforce_recovery(call, trace, topic=False):
+    state = recovery_state(trace, topic=topic)
     if call['operation'] == 'search':
+        if topic and any('@' + b not in state['roots'] for b in call['bundles']):
+            raise ValueError('discover bundle scope before topic evaluation searches')
         if search_signature(call, state['epochs']) in state['signatures']:
             raise ValueError('unchanged search already executed; sync must succeed before retrying it')
         directory = call.get('filters', {}).get('dir')
@@ -190,9 +202,10 @@ def enforce_recovery(call, trace):
 def tool_capabilities(arm, trace):
     """Expose only strategy-authorized tools and disclosed recovery opportunities."""
     operations = ['discover', 'read']
-    if arm in ('lexical-sync', 'lexical-guided'):
+    topic = arm in ('topic-auto', 'topic-lexical', 'topic-agent-select')
+    if arm in ('lexical-sync', 'lexical-guided') or topic:
         operations.append('sync')
-    if arm in ('browse-read', 'metadata-explore', 'lexical-guided'):
+    if arm in ('browse-read', 'metadata-explore', 'lexical-guided') or topic:
         operations.append('browse')
     if arm != 'browse-read':
         operations.append('search')
@@ -205,10 +218,13 @@ def tool_capabilities(arm, trace):
             candidate = {k: call[k] for k in ('query', 'bundles', 'filters') if k in call}
             if candidate not in candidates:
                 candidates.append(candidate)
-    result = {'operations': operations, 'indexed_reads': arm in ('indexed-context', 'candidate-context', 'indexed-recovery', 'lexical-sync', 'lexical-guided'),
+    result = {'operations': operations, 'indexed_reads': arm in ('indexed-context', 'candidate-context', 'indexed-recovery', 'lexical-sync', 'lexical-guided', 'topic-auto', 'topic-lexical'),
               'candidate_searches': candidates}
-    if arm == 'lexical-guided':
-        state = recovery_state(trace)
+    if arm == 'topic-agent-select':
+        result['read_modes'] = ['live', 'indexed_with_generation']
+        result['search_modes'] = ['metadata', 'strict', 'lexical']
+    if arm == 'lexical-guided' or topic:
+        state = recovery_state(trace, topic=topic)
         if not state['sync_bundles']:
             operations.remove('sync')
         result['recovery'] = {k: v for k, v in state.items() if k not in ('signatures', 'epochs')}
@@ -218,6 +234,7 @@ def tool_capabilities(arm, trace):
             [{'operation': 'browse', 'reference': r} for r in state['roots']]
             if state['reason'] == 'incomplete_scan' else [])
         result['recovery']['advice'] = {
+            'revision_changed': 'Restart the query without its cursor; do not combine evidence from different snapshots.',
             'index_missing': 'Explicitly sync the listed bundle, then retry within the remaining task budgets.',
             'incomplete_scan': 'Browse a disclosed root to find a narrower directory, or report incomplete coverage. Do not guess directories or raise budgets.',
             'no_matches_in_selected_scope': 'Consider reformulating from disclosed titles or browsing. Empty-query counts are advisory, not a stop condition. Zero lexical matches are not proof of semantic absence.',

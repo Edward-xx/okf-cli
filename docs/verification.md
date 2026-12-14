@@ -40,11 +40,12 @@ Git 测试需要 Git 和 Git LFS；HTTPS 脚本使用本地 TLS 服务。交付�
 
 | 维度 | 验证入口 | 可以证明的范围 |
 | --- | --- | --- |
-| 模型与应用行为 | Rust workspace 测试 | 解析、诊断、预算、排序、分页及故障回归 |
+| 核心与 CLI 行为 | Rust workspace 测试 | 解析、诊断、预算、排序、分页及故障回归 |
 | 审核时序 | `cargo test -p okf-core --test verification`、`cargo test -p okf-cli --test cli current_verification` | 时间边界、无效字段、混合事件，以及实时、索引、候选和离线筛选的一致性 |
 | 响应契约 | `scripts/check_schema.py`（包含 `check_search_schema.py`） | 元数据搜索、全文搜索与正文上下文的卡片、来源、索引版本和片段结构；覆盖空结果、部分结果、候选策略及多包，另核对实际片段的原文字节、哈希与 generation；包含隔离的合成反例，不代表每个业务字段均有完整 Schema |
 | 索引与目录范围 | `scripts/check_index.py`、`scripts/check_scope.py` | 正文及候选/词法派生完整性、部分覆盖、修复、离线读取与目录范围隔离 |
 | 词法检索与片段 | `scripts/check_lexical_workflow.py`、`evaluate_lexical.py`、`evaluate_lexical_index.py`、`check_excerpt_evaluation.py`、`evaluate_excerpts.py` | 检索恢复、扫描/派生路径一致性、必要事实与补充来源、原文字节及披露成本 |
+| 统一主题入口 | `scripts/check_topic.py`、`check_topic_adversarial.py`、`evaluate_topic.py` | 参数互斥、可并存的恢复状态、版本分页、证据预算、独立 Agent 权限和盲测准备；离线派生回退、跨后端分页及大小写分词边界；相同预算下与固定词法基线比较，不能代表模型答案效果 |
 | 关系与生态 | `scripts/check_relations.py`、`check_ecosystem.py` | 出向一跳、共享预算、固定上游样例和扩展消费边界 |
 | 维护反馈 | `scripts/check_maintenance.py`、`evaluate_maintenance.py` | 诊断分类、文档身份、轨迹隔离及独立合成前后回归 |
 | 候选检索 | `scripts/evaluate_index_candidates.py`、`evaluate_budget_strategies.py` | 完整结果一致性、有限预算召回与来源覆盖、损坏、兼容和重同步 |
@@ -52,6 +53,9 @@ Git 测试需要 Git 和 Git LFS；HTTPS 脚本使用本地 TLS 服务。交付�
 | 检索与消费 | `scripts/evaluate.py`、`evaluate_multi_bundle.py`、`evaluate_budgets.py`、`evaluate_consumption.py` | 固定任务证据、覆盖和调用轨迹；不测量模型答案质量 |
 | Agent 评测准备 | `scripts/check_agent_preparation.py` | 隔离项目、盲测任务和拒绝覆盖；不调用模型 |
 | Agent 评测宿主 | `scripts/check_agent_evaluation.py` | 真实 CLI 与模拟适配器检查策略、证据、预算、评分及归档；不调用模型 |
+| 指引配对比较 | `scripts/check_topic_comparison.py` | 配置与执行文件一致性、评分哈希、事实与引用门槛；逐对退步不能由其他任务的改善抵消 |
+| Codex 适配器 | `scripts/check_codex_adapter.py` | 当前请求与历史上下文分离、工具内伪造角色隔离、动作 Schema、证据与预算；不调用 Codex |
+| 进程隔离 | `scripts/check_agent_process.py` | 共享截止时间、子进程及后代终止；使用短时限，检查失败时保留运行负载和复验结果 |
 | 上游与发行 | `scripts/check_upstream.py`、`check_upstream_tests.py`、`check_package.py`、`verify_package.py` | 固定语料、监测与下载回归、打包拒绝条件、解压包独立运行及语料验收 |
 
 表中 Python 入口由 [交付脚本](../scripts/check_delivery.py) 组织。性能与大规模检索是另行执行的测量，见 [性能基线](#性能基线与兼容语料) 和 [检索评测](#检索任务评测)；在线上游差异检查见 [兼容检查](#上游兼容检查)，不属于默认离线验收。

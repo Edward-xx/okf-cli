@@ -31,18 +31,20 @@ okf search "认证" --bundle handbook --format json
 okf read '@handbook/services/auth' --format json
 ```
 
-需要按正文检索自然语言问题时，先同步，再使用词法相关性排序：
+普通主题检索使用统一入口；索引尚未建立时，在任务授权范围内先同步：
 
 ```sh
 okf sync handbook
-okf search "如何处理认证失败" --bundle handbook --lexical --format json
+okf search "如何处理认证失败" --bundle handbook --strategy auto --format json
 ```
 
-`--lexical` 支持部分词项匹配，不是语义搜索；应根据返回原文判断是否足以回答，片段不足时继续读取。默认元数据查询和严格全文查询仍要求全部查询词匹配。索引查询默认覆盖选定索引范围，受超时和容量限制；结果未返回完时按 `page.next_cursor` 续页，详见 [预算与分页](docs/cli-contract.md#预算与分页)。
+`--strategy auto` 联合检索元数据和正文，包含名称加权、持久化词法索引回退及预算内证据补全。它不调用模型、不自动同步；响应披露策略与恢复状态。类型和标签筛选应有明确依据，片段不足时按 generation 读取原文。
 
-需要补充其他段落、引用脚注和声明来源时，可显式增加 `--evidence`。主片段保持不变，补充原文分别定位并共用输出预算；省略或未解析来源会明确标记，必要时仍需按 generation 补读，详见 [证据披露](docs/cli-contract.md#原文片段与证据补全)。
+默认元数据搜索、`--full-text` 和 `--lexical` 保持原语义。auto 不能与这些模式选项或 `--lexical-index`、`--evidence`、`--candidate-budget` 同用；参数和分页规则见 [主题检索](docs/cli-contract.md#统一主题检索)。
 
-已同步后可增加 `--lexical-index` 使用持久化词项索引，减少稀疏命中查询的原文加载；评分和扫描范围保持一致。旧库或失效派生数据自动回退原文扫描。该选项增加同步和磁盘成本，默认查询仍使用扫描路径，详见 [词法检索契约](docs/cli-contract.md)。
+使用显式 `--lexical`／`--full-text` 搜索或索引正文上下文时，可增加 `--evidence` 补充其他段落、引用脚注和声明来源。auto 已包含证据补全，无须再加此参数。补充原文分别定位并共用输出预算，详见 [证据披露](docs/cli-contract.md#原文片段与证据补全)。
+
+显式 `--lexical` 查询默认扫描原文，可增加 `--lexical-index` 使用持久化词项索引；auto 已启用此路径。旧库或失效派生数据回退扫描，评分和范围不变，详见 [词法检索契约](docs/cli-contract.md#自然语言词法检索)。
 
 需要关联定义、依据或替代概念时，可用 `okf context --query "问题" --bundle handbook --lexical --relations`。它从本页结果显式扩展出向一跳，在剩余预算内独立披露关联原文和关系证据；不会替换旧结果或把引用解释为事实支持，详见 [关系扩展契约](docs/cli-contract.md#关系导航与扩展检查)。
 

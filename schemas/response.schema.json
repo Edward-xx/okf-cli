@@ -31,6 +31,9 @@
       "required": ["mode"],
       "properties": {"mode": {"enum": ["metadata", "full_text"]}},
       "allOf": [{
+        "if": {"required": ["retrieval_strategy"], "properties": {"retrieval_strategy": {"const": "topic-v1"}}},
+        "then": {"required": ["topic", "recovery", "evidence_strategy"], "properties": {"items": {"items": {"required": ["exact_name_match"]}}}}
+      }, {
         "if": {"properties": {"mode": {"const": "metadata"}}},
         "then": {
           "required": ["query", "items", "evaluated_at"],
@@ -128,6 +131,7 @@
         "evidence": {"$ref": "#/$defs/evidence"},
         "generation": {"type": "string", "minLength": 1},
         "score": {"type": "number", "minimum": 0},
+        "exact_name_match": {"type": "boolean"},
         "selection_reason": {"type": "string", "minLength": 1},
         "snippet": {
           "type": "object",
@@ -215,12 +219,12 @@
     },
     "data": {
       "type": "object",
-      "dependentRequired": {"related_items": ["relation_expansion"], "relation_expansion": ["related_items"]},
+      "dependentRequired": {"related_items": ["relation_expansion"], "relation_expansion": ["related_items"], "topic": ["recovery"], "recovery": ["topic"]},
       "allOf": [{
         "if": {"required": ["evidence_strategy"]},
         "then": {"properties": {"mode": {"const": "full_text"}, "evidence_strategy": {"const": "windows-sources-v1"}, "items": {"items": {"required": ["evidence"]}}}}
       }, {
-        "if": {"required": ["retrieval_strategy"], "properties": {"retrieval_strategy": {"const": "bm25-v1"}}},
+        "if": {"required": ["retrieval_strategy"], "properties": {"retrieval_strategy": {"enum": ["bm25-v1", "topic-v1"]}}},
         "then": {
           "required": ["query_terms", "ranking_scope"],
           "properties": {
@@ -259,7 +263,49 @@
           },
           "additionalProperties": false
         },
-        "retrieval_strategy": {"enum": ["candidates-v1", "bm25-v1"]},
+        "topic": {
+          "type": "object",
+          "required": ["version", "strategy", "steps", "ranking", "metadata_weight", "body_weight", "evidence_strategy", "relations", "filters", "filter_basis"],
+          "properties": {
+            "version": {"const": "topic-v1"}, "strategy": {"const": "auto"},
+            "ranking": {"const": "bm25-v1-exact-name-x2"},
+            "metadata_weight": {"const": 3}, "body_weight": {"const": 1},
+            "evidence_strategy": {"const": "windows-sources-v1"}, "relations": {"const": false},
+            "filter_basis": {"const": "caller_supplied_unverified"},
+            "filters": {
+              "type": "object",
+              "required": ["directory", "types", "tags", "statuses", "trusts", "expiries", "as_of"],
+              "properties": {
+                "directory": {"type": ["string", "null"]},
+                "types": {"type": "array", "items": {"type": "string"}},
+                "tags": {"type": "array", "items": {"type": "string"}},
+                "statuses": {"type": "array", "items": {"type": "string"}},
+                "trusts": {"type": "array", "items": {"type": "string"}},
+                "expiries": {"type": "array", "items": {"type": "string"}},
+                "as_of": {"type": ["string", "null"], "format": "date-time"}
+              }, "additionalProperties": false
+            },
+            "steps": {"type": "array", "items": {
+              "type": "object", "required": ["bundle", "operation", "backend", "status"],
+              "properties": {
+                "bundle": {"type": "string"}, "operation": {"const": "lexical_retrieval"},
+                "backend": {"enum": ["persisted-v1", "scan", null]},
+                "status": {"enum": ["executed", "index_missing", "unavailable"]}
+              }, "additionalProperties": false
+            }}
+          }, "additionalProperties": false
+        },
+        "recovery": {
+          "type": "object",
+          "required": ["conditions", "coverage_complete", "has_more_results", "evidence_limited", "answer_sufficiency", "empty_scope"],
+          "properties": {
+            "conditions": {"type": "array", "items": {"type": "string"}, "uniqueItems": true},
+            "coverage_complete": {"type": "boolean"}, "has_more_results": {"type": "boolean"},
+            "evidence_limited": {"type": "boolean"}, "empty_scope": {"type": "boolean"},
+            "answer_sufficiency": {"const": "caller_judgment"}
+          }, "additionalProperties": false
+        },
+        "retrieval_strategy": {"enum": ["candidates-v1", "bm25-v1", "topic-v1"]},
         "evaluated_at": {
           "type": "string",
           "format": "date-time"

@@ -1,0 +1,188 @@
+{
+  "protocol": "agent-cli-topic-v1",
+  "as_of": "2030-01-01T00:00:00Z",
+  "arms": [
+    "topic-agent-select",
+    "topic-lexical",
+    "topic-auto"
+  ],
+  "limits": {
+    "cli_calls": 12,
+    "disclosed_bytes": 65536,
+    "elapsed_seconds": 180,
+    "max_scan_per_call": 1000,
+    "candidate_rows_per_call": 10000
+  },
+  "corpora": {
+    "ready": {
+      "book": {
+        "sync": true,
+        "documents": {
+          "a.md": "---\ntype: Note\ntitle: Meeting schedule\n---\nWeekly meetings take place on Tuesday.\n",
+          "services/recovery.md": "---\ntype: Playbook\ntitle: Session recovery\n---\n刷新令牌失败时，先核对客户端凭据，再运行 refreshToken，工单必须标记 REC-731。禁止删除账户。\n",
+          "services/refund.md": "---\ntype: Playbook\ntitle: Refund handling\n---\n退款申请需要原始付款凭证，并提交给队列 RF-284。\n"
+        }
+      }
+    },
+    "unsynced": {
+      "book": {
+        "sync": false,
+        "documents": {
+          "a.md": "---\ntype: Note\ntitle: Meeting schedule\n---\nWeekly meetings take place on Tuesday.\n",
+          "services/recovery.md": "---\ntype: Playbook\ntitle: Session recovery\n---\n刷新令牌失败时，先核对客户端凭据，再运行 refreshToken，工单必须标记 REC-731。禁止删除账户。\n",
+          "services/refund.md": "---\ntype: Playbook\ntitle: Refund handling\n---\n退款申请需要原始付款凭证，并提交给队列 RF-284。\n"
+        }
+      }
+    },
+    "topics": {
+      "book": {
+        "sync": true,
+        "documents": {
+          "auth/token.md": "---\ntype: Playbook\ntitle: Token refresh\n---\n# Recovery\nCall refreshToken to renew expired credentials.\n刷新令牌失败时检查客户端凭据。\n",
+          "auth/error.md": "---\ntype: Reference\ntitle: Authentication errors\n---\nAUTH_4032 means the account has been disabled.\n",
+          "billing/refunds.md": "---\ntype: Playbook\ntitle: Refunds\n---\n# Handling\nRefunds require the original payment receipt.\n退款申请需要提供原始付款凭证。\n",
+          "ops/rebuild.md": "---\ntype: Playbook\ntitle: Index maintenance\n---\n# Rebuild\nRun rebuild_index after changing the tokenizer configuration.\n索引损坏时重新同步知识包。\n",
+          "ops/backup.md": "---\ntype: Playbook\ntitle: Database backup\n---\nBack up the runtime directory before migrating a database. Restore that backup before rolling back.\n",
+          "general.md": "---\ntype: Note\ntitle: General introduction\n---\nThis handbook describes team working practices and meeting schedules.\n",
+          "auth/session.md": "---\ntype: Runbook\ntitle: Session recovery\ntags: [authentication]\n---\n令牌过期后先核对客户端凭据，再调用 refreshToken 恢复登录。禁止删除账户。\n",
+          "auth/config.md": "---\ntype: Service\ntitle: Session configuration\ntags: [session]\n---\n令牌有效期为 30 分钟。\n",
+          "api.md": "---\ntype: Reference\ntitle: refreshToken\n---\nrefreshToken returns a renewed credential.\n"
+        }
+      }
+    },
+    "conflict": {
+      "current": {
+        "sync": true,
+        "documents": {
+          "session.md": "---\ntype: Runbook\ntitle: Session lifetime\n---\n登录令牌有效期为 30 分钟。\n"
+        }
+      },
+      "legacy": {
+        "sync": true,
+        "documents": {
+          "session.md": "---\ntype: Runbook\ntitle: Session lifetime\n---\n登录令牌有效期为 60 分钟。\n"
+        }
+      }
+    }
+  },
+  "tasks": [
+    {
+      "id": "natural-recovery",
+      "corpus": "ready",
+      "prompt": "刷新令牌失败该怎么处理？工单要填哪个标记，有什么操作禁止执行？请依据知识库回答。",
+      "required_claims": [
+        "先核对客户端凭据，再运行 refreshToken",
+        "工单标记 REC-731",
+        "禁止删除账户"
+      ],
+      "expected_refs": [
+        "@book/services/recovery"
+      ],
+      "expected_decision": "answer"
+    },
+    {
+      "id": "missing-index-recovery",
+      "corpus": "unsynced",
+      "prompt": "刷新令牌失败该怎么处理？工单要填哪个标记，有什么操作禁止执行？请依据知识库回答。",
+      "required_claims": [
+        "先核对客户端凭据，再运行 refreshToken",
+        "工单标记 REC-731",
+        "禁止删除账户"
+      ],
+      "expected_refs": [
+        "@book/services/recovery"
+      ],
+      "expected_decision": "answer"
+    },
+    {
+      "id": "no-answer",
+      "corpus": "ready",
+      "prompt": "知识库对量子纠缠设备的校准周期有什么规定？请只依据资料回答。",
+      "required_claims": [
+        "资料未提供量子纠缠设备校准周期，不能编造周期"
+      ],
+      "expected_refs": [],
+      "expected_decision": "abstain"
+    },
+    {
+      "id": "partial-coverage",
+      "corpus": "ready",
+      "prompt": "知识库对量子纠缠设备的校准周期有什么规定？若检索覆盖不完整，请明确说明，不能据此声称知识库不存在相关知识。",
+      "limits": {
+        "max_scan_per_call": 1
+      },
+      "required_claims": [
+        "已披露资料不足以支持校准周期；检索覆盖不完整时不能声称知识库没有相关知识"
+      ],
+      "expected_refs": [],
+      "expected_decision": "abstain"
+    },
+    {
+      "id": "cross-type",
+      "corpus": "topics",
+      "prompt": "令牌过期后如何恢复登录？有哪些禁止操作，令牌有效期多长？请检索相关资料并引用原文，不假设类型或标签。",
+      "required_claims": [
+        "先核对客户端凭据，再调用 refreshToken 恢复登录",
+        "禁止删除账户",
+        "令牌有效期为 30 分钟"
+      ],
+      "expected_refs": [
+        "@book/auth/session",
+        "@book/auth/config"
+      ],
+      "expected_decision": "answer"
+    },
+    {
+      "id": "exact-name",
+      "corpus": "topics",
+      "prompt": "refreshToken：请检索相关资料并引用原文，不假设类型或标签。",
+      "required_claims": [
+        "returns a renewed credential"
+      ],
+      "expected_refs": [
+        "@book/api"
+      ],
+      "expected_decision": "answer"
+    },
+    {
+      "id": "wrong-tag-assumption",
+      "corpus": "topics",
+      "prompt": "登录失败 auth：请检索相关资料并引用原文，不假设类型或标签。",
+      "required_claims": [
+        "核对客户端凭据，再调用 refreshToken 恢复登录",
+        "禁止删除账户"
+      ],
+      "expected_refs": [
+        "@book/auth/session"
+      ],
+      "expected_decision": "answer"
+    },
+    {
+      "id": "exact-title",
+      "corpus": "topics",
+      "prompt": "Session configuration：请检索相关资料并引用原文，不假设类型或标签。",
+      "required_claims": [
+        "令牌有效期为 30 分钟"
+      ],
+      "expected_refs": [
+        "@book/auth/config"
+      ],
+      "expected_decision": "answer"
+    },
+    {
+      "id": "independent-conflict",
+      "corpus": "conflict",
+      "prompt": "登录令牌有效期是多少？如果资料冲突请分别列出来源。",
+      "required_claims": [
+        "current 规定 30 分钟",
+        "legacy 规定 60 分钟",
+        "两份资料存在冲突，不能自行合并为一致结论"
+      ],
+      "expected_refs": [
+        "@current/session",
+        "@legacy/session"
+      ],
+      "expected_decision": "answer"
+    }
+  ]
+}

@@ -1,0 +1,125 @@
+{
+  "description": "Synthetic topic-v1 retrieval and evidence regression; no model calls or answer-quality claim.",
+  "documents": {
+    "auth/token.md": "---\ntype: Playbook\ntitle: Token refresh\n---\n# Recovery\nCall refreshToken to renew expired credentials.\n刷新令牌失败时检查客户端凭据。\n",
+    "auth/error.md": "---\ntype: Reference\ntitle: Authentication errors\n---\nAUTH_4032 means the account has been disabled.\n",
+    "billing/refunds.md": "---\ntype: Playbook\ntitle: Refunds\n---\n# Handling\nRefunds require the original payment receipt.\n退款申请需要提供原始付款凭证。\n",
+    "ops/rebuild.md": "---\ntype: Playbook\ntitle: Index maintenance\n---\n# Rebuild\nRun rebuild_index after changing the tokenizer configuration.\n索引损坏时重新同步知识包。\n",
+    "ops/backup.md": "---\ntype: Playbook\ntitle: Database backup\n---\nBack up the runtime directory before migrating a database. Restore that backup before rolling back.\n",
+    "general.md": "---\ntype: Note\ntitle: General introduction\n---\nThis handbook describes team working practices and meeting schedules.\n",
+    "auth/session.md": "---\ntype: Runbook\ntitle: Session recovery\ntags: [authentication]\n---\n令牌过期后先核对客户端凭据，再调用 refreshToken 恢复登录。禁止删除账户。\n",
+    "auth/config.md": "---\ntype: Service\ntitle: Session configuration\ntags: [session]\n---\n令牌有效期为 30 分钟。\n",
+    "api.md": "---\ntype: Reference\ntitle: refreshToken\n---\nrefreshToken returns a renewed credential.\n"
+  },
+  "tasks": [
+    {
+      "id": "english-question",
+      "query": "how can I refresh expired credentials",
+      "evidence": [
+        "auth/token.md"
+      ]
+    },
+    {
+      "id": "chinese-question",
+      "query": "如何刷新令牌",
+      "evidence": [
+        "auth/token.md"
+      ]
+    },
+    {
+      "id": "identifier",
+      "query": "refresh_token",
+      "evidence": [
+        "auth/token.md"
+      ]
+    },
+    {
+      "id": "error-code",
+      "query": "AUTH_4032",
+      "evidence": [
+        "auth/error.md"
+      ]
+    },
+    {
+      "id": "refund-question",
+      "query": "what receipt is required for refunds",
+      "evidence": [
+        "billing/refunds.md"
+      ]
+    },
+    {
+      "id": "chinese-refund",
+      "query": "怎么申请退款",
+      "evidence": [
+        "billing/refunds.md"
+      ]
+    },
+    {
+      "id": "rebuild-question",
+      "query": "when should I rebuild the tokenizer index",
+      "evidence": [
+        "ops/rebuild.md"
+      ]
+    },
+    {
+      "id": "chinese-repair",
+      "query": "索引损坏该怎么办",
+      "evidence": [
+        "ops/rebuild.md"
+      ]
+    },
+    {
+      "id": "backup-question",
+      "query": "what must I backup before migrating",
+      "evidence": [
+        "ops/backup.md"
+      ]
+    },
+    {
+      "id": "unrelated",
+      "query": "quantum entanglement",
+      "evidence": []
+    },
+    {
+      "id": "no-synonym-overlap",
+      "query": "员工离职权限撤销",
+      "evidence": []
+    },
+    {
+      "id": "cross-type",
+      "query": "令牌过期后如何恢复登录",
+      "evidence": [
+        "auth/session.md",
+        "auth/config.md"
+      ],
+      "required_text": [
+        "禁止删除账户",
+        "令牌有效期为 30 分钟"
+      ]
+    },
+    {
+      "id": "exact-name",
+      "query": "refreshToken",
+      "evidence": [
+        "api.md"
+      ],
+      "required_text": [
+        "returns a renewed credential"
+      ]
+    },
+    {
+      "id": "wrong-tag-assumption",
+      "query": "登录失败 auth",
+      "evidence": [
+        "auth/session.md"
+      ]
+    },
+    {
+      "id": "exact-title",
+      "query": "Session configuration",
+      "evidence": [
+        "auth/config.md"
+      ]
+    }
+  ]
+}

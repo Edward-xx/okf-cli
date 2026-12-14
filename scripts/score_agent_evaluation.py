@@ -10,6 +10,18 @@ from agent_citation_audit import citation_supported
 DIMENSIONS = ('task_complete', 'trust_correct', 'conflicts_preserved', 'abstention_appropriate')
 
 
+def failure_kind(status, success):
+    if status is None:
+        return None
+    if status.startswith('not_run_') or status == 'missing_result':
+        return 'not_executed'
+    if status in ('run_budget_exhausted', 'usage_limit', 'cost_limit'):
+        return 'budget'
+    if status != 'answered':
+        return 'operational'
+    return 'task' if success is False else None
+
+
 def worksheet(directory, output):
     tasks = {t['id']: t for t in read(directory / 'prepared/grading.json')['tasks']}
     rows = []
@@ -38,6 +50,8 @@ def summarize(rows):
         metrics[metric] = {numerator: count, 'total': total, 'rate': count / total if total else None,
                            'measured_runs': len(measured)}
     return {'runs': len(rows), 'graded': len(graded), 'metrics': metrics,
+            'failure_breakdown': {kind: sum(failure_kind(r.get('status'), r['success']) == kind for r in rows)
+                                  for kind in ('task', 'budget', 'operational', 'not_executed')},
             'usage_breakdown': {key: sum(r['usage_breakdown'][key] for r in rows)
                 if all(r.get('usage_breakdown', {}).get(key) is not None for r in rows) else None
                 for key in ('input_tokens', 'output_tokens', 'cached_input_tokens')},
@@ -90,6 +104,7 @@ def report(directory, grading_path, output, citation_audit=None):
         row = {k: result[k] for k in ('id', 'task', 'arm', 'repeat', 'status', 'cost', 'tokens',
                                     'disclosed_bytes', 'elapsed_seconds')}
         row['usage_complete'] = result.get('usage_complete', True)
+        row['budget_reason'] = result.get('budget_reason')
         row['known_tokens'] = result['tokens']
         row['tokens'] = result['tokens'] if row['usage_complete'] else None
         row['recorded_citation_policy'] = result.get('citation_policy', 'exact-disclosed-range-v1')
@@ -148,6 +163,7 @@ def report(directory, grading_path, output, citation_audit=None):
         # Operational failures remain in the denominator, even before human grading.
         if row['status'] not in ('answered', 'not_run_cost_limit', 'not_run_usage_limit'):
             row['success'] = False
+        row['failure_kind'] = failure_kind(row['status'], row['success'])
         rows.append(row)
     arms = sorted({r['arm'] for r in rows})
     pairs = []

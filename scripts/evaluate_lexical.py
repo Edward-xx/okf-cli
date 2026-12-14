@@ -22,7 +22,8 @@ def require(condition, message):
         raise ValueError(message)
 
 
-def evaluate(binary, dataset):
+def evaluate(binary, dataset, strategies=None):
+    strategies = strategies or [('strict', ['--full-text']), ('bm25', ['--lexical'])]
     validator = Draft202012Validator(json.loads((ROOT / 'schemas/response.schema.json').read_text(encoding='utf-8')))
     rows, calls = [], []
     with tempfile.TemporaryDirectory(prefix='okf-lexical-') as temporary:
@@ -56,7 +57,7 @@ def evaluate(binary, dataset):
         for task in dataset['tasks']:
             expected = set(task['evidence'])
             require(expected <= dataset['documents'].keys(), 'unknown expected path')
-            for strategy, flags in [('strict', ['--full-text']), ('bm25', ['--lexical'])]:
+            for strategy, flags in strategies:
                 response, elapsed = run('search', task['query'], '--bundle', 'book', *flags,
                                         '--limit', '5', '--max-scan', '1000', '--budget-bytes', '16384')
                 require(response['page']['total'] is not None, 'benchmark corpus exceeds scan budget')
@@ -74,7 +75,7 @@ def evaluate(binary, dataset):
                              'negative_empty': not paths if not expected else None,
                              'elapsed_ms': elapsed})
         summary = {}
-        for strategy in ('strict', 'bm25'):
+        for strategy, _ in strategies:
             positive = [r for r in rows if r['strategy'] == strategy and r['recall_at_5'] is not None]
             negative = [r for r in rows if r['strategy'] == strategy and r['negative_empty'] is not None]
             summary[strategy] = {

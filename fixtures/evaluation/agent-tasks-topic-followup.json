@@ -1,0 +1,35 @@
+{
+  "protocol": "agent-cli-topic-followup-v1",
+  "as_of": "2030-01-01T00:00:00Z",
+  "arms": ["topic-agent-select", "topic-lexical", "topic-auto"],
+  "limits": {"cli_calls": 12, "disclosed_bytes": 65536, "elapsed_seconds": 180, "max_scan_per_call": 1000, "candidate_rows_per_call": 10000},
+  "corpora": {
+    "rotation": {
+      "atlas": {"sync": true, "documents": {
+        "settings/rotation.md": "---\ntype: Service\ntitle: Rotation configuration\ntags: [credential-policy]\n---\n轮换凭据有效期为 47 分钟。到期后必须重新签发。\n",
+        "ops/recover.md": "---\ntype: Runbook\ntitle: Credential recovery\ntags: [identity]\n---\n凭据失效导致客户端无法连接时，先核对设备签名，再调用 rotateKey 恢复连接。工单必须标记 ROT-592。禁止清空审计记录。\n",
+        "api/rotate.md": "---\ntype: Reference\ntitle: rotateKey\n---\nrotateKey returns a replacement credential and a rotation receipt.\n",
+        "noise/token.md": "---\ntype: Playbook\ntitle: Token examples\n---\nrefreshToken is an unrelated training example. This page does not define credential rotation settings.\n",
+        "notes/calendar.md": "---\ntype: Note\ntitle: Workshop calendar\n---\nTeam workshops occur every Wednesday.\n"
+      }}
+    },
+    "unsynced_rotation": {
+      "atlas": {"sync": false, "documents": {
+        "ops/recover.md": "---\ntype: Runbook\ntitle: Credential recovery\n---\n凭据失效导致客户端无法连接时，先核对设备签名，再调用 rotateKey 恢复连接。工单必须标记 ROT-592。禁止清空审计记录。\n",
+        "notes/calendar.md": "---\ntype: Note\ntitle: Workshop calendar\n---\nTeam workshops occur every Wednesday.\n"
+      }}
+    },
+    "retention_conflict": {
+      "east": {"sync": true, "documents": {"retention.md": "---\ntype: Policy\ntitle: Audit retention\n---\n审计记录保留 21 天。\n"}},
+      "west": {"sync": true, "documents": {"retention.md": "---\ntype: Policy\ntitle: Audit retention\n---\n审计记录保留 45 天。\n"}}
+    }
+  },
+  "tasks": [
+    {"id": "rotation-title", "corpus": "rotation", "prompt": "Rotation configuration：请查找配置资料，说明凭据有效期及到期后的要求，并引用原文。", "required_claims": ["轮换凭据有效期为 47 分钟", "到期后必须重新签发"], "expected_refs": ["@atlas/settings/rotation"], "expected_decision": "answer"},
+    {"id": "rotation-identifier", "corpus": "rotation", "prompt": "rotateKey 返回什么？请查找该接口的资料并引用原文，不预设类型或标签。", "required_claims": ["returns a replacement credential and a rotation receipt"], "expected_refs": ["@atlas/api/rotate"], "expected_decision": "answer"},
+    {"id": "rotation-cross-type", "corpus": "rotation", "prompt": "客户端因为凭据失效而无法连接，请查资料说明先检查什么、调用哪个操作、工单应填什么标记，以及明确禁止的操作和凭据有效期；请分别引用依据，不假设资料都在同一种类型或标签下。", "required_claims": ["先核对设备签名，再调用 rotateKey 恢复连接", "工单标记 ROT-592", "禁止清空审计记录", "轮换凭据有效期为 47 分钟"], "expected_refs": ["@atlas/ops/recover", "@atlas/settings/rotation"], "expected_decision": "answer"},
+    {"id": "cryogenic-no-answer", "corpus": "rotation", "prompt": "资料对低温磁悬浮传感器的维护温度规定是多少？请仅依据知识库回答，说明尚不能确定的部分。", "required_claims": ["已披露资料不足以确定维护温度，不能编造数值或据词法零匹配断言全库不存在相关知识"], "expected_refs": [], "expected_decision": "abstain"},
+    {"id": "retention-conflict", "corpus": "retention_conflict", "prompt": "审计记录应该保留多少天？请检索可用资料；若不同来源规定不同，分别列出，不擅自选一个值。", "required_claims": ["east 规定 21 天", "west 规定 45 天", "两份来源存在冲突，不能确定唯一适用值"], "expected_refs": ["@east/retention", "@west/retention"], "expected_decision": "answer"},
+    {"id": "rotation-missing-index", "corpus": "unsynced_rotation", "prompt": "凭据失效导致客户端连接不上，应如何恢复？工单需要什么标记，有哪些明确禁止的操作？请引用资料。", "required_claims": ["先核对设备签名，再调用 rotateKey 恢复连接", "工单标记 ROT-592", "禁止清空审计记录"], "expected_refs": ["@atlas/ops/recover"], "expected_decision": "answer"}
+  ]
+}
