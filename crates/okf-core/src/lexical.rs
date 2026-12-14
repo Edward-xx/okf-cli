@@ -30,10 +30,7 @@ pub fn visit_tokens(
          start,
          end,
          visit: &mut dyn FnMut(&str, std::ops::Range<usize>) -> bool| {
-            if !word.is_empty() && !visit(&std::mem::take(word).to_lowercase(), start..end) {
-                return false;
-            }
-            true
+            word.is_empty() || visit(&std::mem::take(word).to_lowercase(), start..end)
         };
     let flush_asian =
         |run: &mut Vec<(usize, char)>,
