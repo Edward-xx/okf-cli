@@ -80,7 +80,7 @@ with tempfile.TemporaryDirectory(prefix='okf-consumption-') as temporary:
     doc = call('read', '@primary/decisions/transport')['data']['document']
     assert doc['text'].encode() == originals['@primary/decisions/transport']
     finish('discover-browse-read', None)
-    response = call('search', 'transport', '--bundle', 'primary', '--dir', 'decisions')
+    response = call('search', 'transport', '--strategy', 'metadata', '--bundle', 'primary', '--dir', 'decisions')
     for item in response['data']['items']:
         call('read', item['ref'])
     finish('metadata-then-read', ['@primary/decisions/transport'], response)

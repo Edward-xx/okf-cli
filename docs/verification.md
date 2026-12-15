@@ -38,6 +38,10 @@ python scripts/evaluate_candidates.py target/verification/candidates.json
 
 Git 测试需要 Git 和 Git LFS；HTTPS 脚本使用本地 TLS 服务。交付验收不访问公网，Python 仅为开发依赖。打包与解压验证会生成 `target/dist` 和 `target/verification` 产物。发行 tag 检查见 [本地发行验收](releases.md#本地发行验收)。
 
+搜索模式变更应同时验证默认与显式 auto 等价、metadata 无索引可用、缺少包范围、参数互斥、离线读取和跨模式游标。上述 CLI 集成测试与 `check_topic.py` 覆盖这些边界；元数据评测必须显式传入 `--strategy metadata`，避免默认值变化污染对照。自建测试场景应同时隔离 `OKF_HOME` 和项目配置发现边界，不能只设置运行目录后在现有项目中新增测试绑定。
+
+HTTPS 失败场景的子进程等待上限为 45 秒，覆盖 CLI 默认 30 秒请求期限及进程清理；显式 500 毫秒期限仍独立断言在 10 秒内完成。单次超时需保留日志并复核，不能直接判为检索回归或仅通过重试忽略。
+
 | 维度 | 验证入口 | 可以证明的范围 |
 | --- | --- | --- |
 | 核心与 CLI 行为 | Rust workspace 测试 | 解析、诊断、预算、排序、分页及故障回归 |

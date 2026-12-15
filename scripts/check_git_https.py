@@ -159,7 +159,11 @@ with tempfile.TemporaryDirectory(prefix='okf-https-') as temporary:
     def run(args, expected, code=5):
         global phase
         phase = expected
-        result = subprocess.run([str(binary), '--format', 'json', *args], cwd=root, env=env, capture_output=True, timeout=15)
+        # The CLI permits 30 seconds by default; sequential submodule fetches
+        # can legitimately take longer than 15 seconds on Windows. Leave time
+        # for the CLI's own deadline and cleanup. The 500-ms deadline case below
+        # still separately requires completion within 10 seconds.
+        result = subprocess.run([str(binary), '--format', 'json', *args], cwd=root, env=env, capture_output=True, timeout=45)
         response = json.loads(result.stdout)
         record('cli', arguments=args, code=result.returncode, response=response)
         assert result.returncode == code, (args, result.returncode, response)

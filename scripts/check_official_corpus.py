@@ -146,7 +146,7 @@ def main():
                 return {'pages': len(chunks), 'bytes': len(raw)}
 
             def search(name, query, expected, documents, mode):
-                command = ['search', query] if mode == 'metadata' else (
+                command = ['search', '--strategy', 'metadata', query] if mode == 'metadata' else (
                     ['search', query, '--full-text'] if mode == 'full_text' else
                     ['context', '--query', query, '--content'])
                 response = run(*command, '--bundle', name, '--limit', '100', '--max-scan', '100000',

@@ -42,6 +42,19 @@ cargo install --locked --path apps/okf-cli
 
 执行 `okf --version` 与 `okf build-info --format json` 核对版本和平台。`manifest.json` 记录版本、构建提交、源码是否有未提交修改、tag 和每个打包文件的哈希。构建时没有 Git 时来源字段为 null；正式 tag 包要求来源已知、源码干净且提交匹配。
 
+## 0.6.0 重新发布：检索默认值迁移
+
+2026-12-15 重新发布的 v0.6.0 将 `search` 默认模式改为 auto，并替换原有标签与发行附件，版本号保持不变。此前下载的 v0.6.0 包仍使用旧行为；通过 `build-info` 的来源提交和附件 SHA-256 区分，并同时更新二进制与 Skill。升级时按调用意图调整脚本：
+
+| 调用意图 | 原 v0.6.0 发行包 | 重新发布的 v0.6.0 |
+| --- | --- | --- |
+| 普通主题问题 | `search QUERY --strategy auto --bundle NAME` | 同一命令仍有效，也可省略 `--strategy auto` |
+| 元数据字段查询或 `*` 列举 | `search QUERY [--bundle NAME]` | 增加 `--strategy metadata` |
+| 严格全文、词法检索 | 显式 `--full-text`、`--lexical` | 保持不变 |
+| 概览或元数据上下文 | `context`、`context --query QUERY` | 保持不变 |
+
+默认 auto 要求显式知识包范围和已同步的正文索引。缺少范围会提示先发现知识包；缺索引不会自动同步或退回元数据。数据库格式未因此变化。参数与恢复规则以 [CLI 契约](cli-contract.md#统一主题检索) 为准；同时升级内置 Skill，避免旧指引继续依赖裸 `search` 的元数据语义。
+
 ## 0.6.0：主题检索与证据补全升级
 
 新增 `search --strategy auto` 主题检索入口，以及显式 `--evidence`、`--lexical-index` 和 `context --relations`。旧检索模式与快照分页契约继续保留。正文数据库仍为 v2，候选派生数据仍为版本 3；从 0.5.0 升级后，对各知识包执行 `okf sync <名称>` 可生成持久化词法数据。词法派生数据缺失、失效或超限时回退扫描。

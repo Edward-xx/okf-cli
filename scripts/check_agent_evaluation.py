@@ -115,6 +115,7 @@ class HostChecks(unittest.TestCase):
                 self.call(browse, arm)
         search = self.call({'operation': 'search', 'query': 'queue', 'bundles': ['book']}, 'metadata-explore')
         self.assertIn('search', search)
+        self.assertEqual(search[search.index('--strategy') + 1], 'metadata')
         self.assertNotIn('--content', search)
         self.assertNotIn('--candidate-budget', search)
         self.assertNotIn('--indexed', self.call({'operation': 'read', 'reference': '@book/auth'}, 'metadata-explore'))

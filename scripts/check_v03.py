@@ -180,7 +180,7 @@ def main():
         check('git validation skips dot paths and README', run('validate', 'gitbook')[0] == 0)
         check('git sync', run('sync', 'gitbook')[0] == 0)
         results = []
-        for mode in [[], ['--full-text'], ['--full-text', '--candidate-budget', '1000']]:
+        for mode in [['--strategy', 'metadata'], ['--full-text'], ['--full-text', '--candidate-budget', '1000']]:
             code, result = run('search', 'needle', '--bundle', 'gitbook', '--as-of', '2026-11-27T00:00:00Z', *mode)
             entries = result['data']['items']
             check('git metadata rules ' + str(mode), code == 0 and len(entries) == 1 and entries[0]['trust'] == 'machine-confirmed' and entries[0]['expiry'] == 'expired' and entries[0]['status'] == 'stable' and entries[0]['tags'] == ['one,two'])

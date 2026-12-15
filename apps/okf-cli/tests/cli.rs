@@ -72,6 +72,87 @@ fn value(output: &Output) -> Value {
 }
 
 #[test]
+fn search_defaults_to_auto_and_metadata_remains_explicit() {
+    let f = Fixture::new();
+    f.bind();
+    let query = [
+        "search",
+        "Payment",
+        "--bundle",
+        "book",
+        "--as-of",
+        "2030-01-01T00:00:00Z",
+    ];
+    let missing = f.run(&query);
+    assert_eq!(missing.status.code(), Some(7));
+    assert_eq!(value(&missing)["data"]["retrieval_strategy"], "topic-v1");
+    assert!(String::from_utf8_lossy(&missing.stdout).contains("INDEX_MISSING"));
+    // Metadata remains usable without an index, across all visible bindings.
+    let cards = f.run(&["search", "*", "--strategy", "metadata"]);
+    assert_eq!(cards.status.code(), Some(0));
+    assert_eq!(value(&cards)["data"]["items"].as_array().unwrap().len(), 2);
+    assert_eq!(f.run(&["sync", "book"]).status.code(), Some(0));
+    let implicit = f.run(&query);
+    let explicit = f.run(&[query.as_slice(), &["--strategy", "auto"]].concat());
+    assert_eq!(implicit.status.code(), Some(0));
+    assert_eq!(value(&implicit)["data"], value(&explicit)["data"]);
+    assert_eq!(
+        value(&implicit)["data"]["items"][0]["id"],
+        "services/billing"
+    );
+    let metadata = f.run(&[query.as_slice(), &["--strategy", "metadata"]].concat());
+    assert_eq!(value(&metadata)["data"]["items"], serde_json::json!([]));
+    assert!(value(&metadata)["data"].get("topic").is_none());
+    fs::rename(
+        f.work.path().join("knowledge"),
+        f.work.path().join("offline"),
+    )
+    .unwrap();
+    let offline = f.run(&query);
+    assert_eq!(offline.status.code(), Some(0));
+    assert_eq!(value(&offline)["data"], value(&implicit)["data"]);
+}
+
+#[test]
+fn default_topic_requires_scope_and_rejects_legacy_modifiers() {
+    let f = Fixture::new();
+    for flags in [vec![], vec!["--strategy", "auto"]] {
+        let output = f.run(&[&["search", "Payment"][..], &flags].concat());
+        assert_eq!(output.status.code(), Some(2));
+        let response = value(&output);
+        assert!(response.to_string().contains("--bundle"));
+        assert!(!f.home.path().join("content.sqlite").exists());
+        assert!(!f.home.path().join("index.sqlite").exists());
+    }
+    for flags in [vec!["--evidence"], vec!["--candidate-budget", "10"]] {
+        let output = f.run(&[&["search", "Payment", "--bundle", "book"][..], &flags].concat());
+        assert_eq!(output.status.code(), Some(2));
+        let message = value(&output)["data"]["error"]["message"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+        assert!(message.contains("--full-text with --candidate-budget"));
+        assert!(message.contains("--full-text/--lexical with --evidence"));
+    }
+    for flag in ["--full-text", "--lexical", "--evidence"] {
+        assert_eq!(
+            f.run(&[
+                "search",
+                "Payment",
+                "--bundle",
+                "book",
+                "--strategy",
+                "metadata",
+                flag
+            ])
+            .status
+            .code(),
+            Some(2)
+        );
+    }
+}
+
+#[test]
 fn topic_retrieval_keeps_cross_type_evidence_and_versions_exact_name_ranking() {
     let f = Fixture::new();
     let raw = "---\ntype: Runbook\ntitle: refreshToken\ntags: [authentication]\nstatus: deprecated\n---\n令牌过期后调用 refreshToken 恢复登录。\n";
@@ -138,14 +219,7 @@ fn topic_retrieval_keeps_cross_type_evidence_and_versions_exact_name_ranking() {
 fn topic_recovery_distinguishes_missing_partial_empty_and_pagination() {
     let f = Fixture::new();
     f.bind();
-    let query = [
-        "search",
-        "Service",
-        "--bundle",
-        "book",
-        "--strategy",
-        "auto",
-    ];
+    let query = ["search", "Service", "--bundle", "book"];
     let missing = value(&f.run(&query));
     assert_eq!(missing["data"]["recovery"]["coverage_complete"], false);
     assert_eq!(missing["data"]["recovery"]["empty_scope"], false);
@@ -190,6 +264,16 @@ fn topic_recovery_distinguishes_missing_partial_empty_and_pagination() {
     assert_eq!(next["strategy"], "auto");
     assert!(next.get("lexical").is_none());
     let second = value(&f.run(&[query.as_slice(), &["--cursor", cursor]].concat()));
+    let explicit_second = value(
+        &f.run(
+            &[
+                query.as_slice(),
+                &["--strategy", "auto", "--cursor", cursor],
+            ]
+            .concat(),
+        ),
+    );
+    assert_eq!(second["data"]["items"], explicit_second["data"]["items"]);
     assert_ne!(
         first["data"]["items"][0]["ref"],
         second["data"]["items"][0]["ref"]
@@ -1077,7 +1161,14 @@ fn v03_compatibility_live_indexed_and_offline() {
         vec!["browse", "@book"],
         vec!["browse", "@book/services"],
         vec!["validate", "book"],
-        vec!["search", "Compatibility", "--bundle", "book"],
+        vec![
+            "search",
+            "--strategy",
+            "metadata",
+            "Compatibility",
+            "--bundle",
+            "book",
+        ],
         vec!["sync", "book"],
     ] {
         let out = f.run(&args);
@@ -1097,7 +1188,14 @@ fn v03_compatibility_live_indexed_and_offline() {
         .all(|d| d["code"] != "MISSING_RESOURCE"
             && d["code"] != "INVALID_TIMESTAMP"
             && d["code"] != "INVALID_ACTOR"));
-    let live = value(&f.run(&["search", "Compatibility", "--bundle", "book"]));
+    let live = value(&f.run(&[
+        "search",
+        "--strategy",
+        "metadata",
+        "Compatibility",
+        "--bundle",
+        "book",
+    ]));
     assert_eq!(live["data"]["items"][0]["trust"], "machine-confirmed");
     assert_eq!(live["data"]["items"][0]["tags"][0], "one,two");
     let graph = value(&f.run(&[
@@ -1324,7 +1422,10 @@ fn current_verification_is_consistent_in_live_and_persisted_queries() {
             .unwrap();
         }
         for (base, supports_offline) in [
-            (&["search", "verification"][..], false),
+            (
+                &["search", "--strategy", "metadata", "verification"][..],
+                false,
+            ),
             (&["search", "verification", "--full-text"][..], true),
             (
                 &[
@@ -1391,7 +1492,7 @@ fn lifecycle_filters_use_request_time_in_live_and_offline_queries() {
     }
     assert_eq!(f.run(&["sync", "book"]).status.code(), Some(0));
     for base in [
-        vec!["search", "policy"],
+        vec!["search", "--strategy", "metadata", "policy"],
         vec!["search", "policy", "--full-text"],
         vec!["context", "--query", "policy"],
         vec!["context", "--query", "policy", "--content"],
@@ -1459,9 +1560,23 @@ fn lifecycle_filters_use_request_time_in_live_and_offline_queries() {
     assert_eq!(after["page"]["returned"], 0);
     assert_eq!(before["data"]["generation"], after["data"]["generation"]);
     for args in [
-        vec!["search", "policy", "--as-of", "2030-01-01"],
+        vec![
+            "search",
+            "--strategy",
+            "metadata",
+            "policy",
+            "--as-of",
+            "2030-01-01",
+        ],
         vec!["context", "--as-of", "2030-01-01T00:00:00Z"],
-        vec!["search", "policy", "--trust", "trusted"],
+        vec![
+            "search",
+            "--strategy",
+            "metadata",
+            "policy",
+            "--trust",
+            "trusted",
+        ],
     ] {
         assert_eq!(f.run(&args).status.code(), Some(2));
     }
@@ -1647,7 +1762,16 @@ fn live_directory_filter_matches_literally_and_rejects_invalid_paths() {
         ("a_b", "@book/a_b/note"),
         ("axb", "@book/axb/note"),
     ] {
-        let response = value(&f.run(&["search", "needle", "--bundle", "book", "--dir", directory]));
+        let response = value(&f.run(&[
+            "search",
+            "--strategy",
+            "metadata",
+            "needle",
+            "--bundle",
+            "book",
+            "--dir",
+            directory,
+        ]));
         assert_eq!(response["data"]["directory"], directory);
         assert_eq!(response["bundles"][0]["coverage"]["scope"], directory);
         let items = response["data"]["items"].as_array().unwrap();
@@ -1655,7 +1779,16 @@ fn live_directory_filter_matches_literally_and_rejects_invalid_paths() {
         assert_eq!(items[0]["ref"], reference);
     }
 
-    let trailing = f.run(&["search", "needle", "--bundle", "book", "--dir", "services/"]);
+    let trailing = f.run(&[
+        "search",
+        "--strategy",
+        "metadata",
+        "needle",
+        "--bundle",
+        "book",
+        "--dir",
+        "services/",
+    ]);
     assert_eq!(trailing.status.code(), Some(0));
     assert!(value(&trailing)["data"]["items"]
         .as_array()
@@ -1663,7 +1796,16 @@ fn live_directory_filter_matches_literally_and_rejects_invalid_paths() {
         .is_empty());
 
     for directory in ["services//", "", "a\\b", "/abs"] {
-        let out = f.run(&["search", "needle", "--bundle", "book", "--dir", directory]);
+        let out = f.run(&[
+            "search",
+            "--strategy",
+            "metadata",
+            "needle",
+            "--bundle",
+            "book",
+            "--dir",
+            directory,
+        ]);
         assert_eq!(out.status.code(), Some(2), "{directory}");
         assert_eq!(
             value(&out)["data"]["error"]["code"],
@@ -1780,13 +1922,20 @@ fn browse_cursor_cannot_cross_bundles_or_directories() {
 fn metadata_search_reports_incomplete_coverage() {
     let f = Fixture::new();
     f.bind();
-    let result = f.run(&["search", "登录", "--max-scan", "1"]);
+    let result = f.run(&[
+        "search",
+        "--strategy",
+        "metadata",
+        "登录",
+        "--max-scan",
+        "1",
+    ]);
     assert_eq!(result.status.code(), Some(7));
     assert_eq!(
         value(&result)["bundles"][0]["coverage"]["metadata"],
         "partial"
     );
-    let result = f.run(&["search", "登录"]);
+    let result = f.run(&["search", "--strategy", "metadata", "登录"]);
     assert_eq!(result.status.code(), Some(0));
     assert_eq!(value(&result)["data"]["items"][0]["title"], "登录服务");
 }
@@ -2076,7 +2225,16 @@ fn bundle_registration_uses_bundle_configuration_and_response_fields() {
     assert_eq!(overview["bundles"][0]["alias"], "book");
     assert!(overview["bundles"][0].get("bundle_id").is_some());
     assert_eq!(
-        f.run(&["search", "登录", "--bundle", "book"]).status.code(),
+        f.run(&[
+            "search",
+            "--strategy",
+            "metadata",
+            "登录",
+            "--bundle",
+            "book"
+        ])
+        .status
+        .code(),
         Some(0)
     );
 }
@@ -2108,7 +2266,14 @@ fn commands_reject_options_that_do_not_apply() {
         vec!["context", "--cursor", "token"],
         vec!["context", "--max-scan", "1"],
         vec!["context", "--query", "auth", "--cursor", "token"],
-        vec!["search", "auth", "--cursor", "token"],
+        vec![
+            "search",
+            "--strategy",
+            "metadata",
+            "auth",
+            "--cursor",
+            "token",
+        ],
         vec!["bundle", "list", "--timeout-ms", "1"],
         vec!["browse", "@book", "--timeout-ms", "0"],
         vec!["read", "@book/note", "--timeout-ms", "3600001"],
@@ -2186,7 +2351,7 @@ fn multi_bundle_search_keeps_results_when_files_or_roots_fail() {
             .code(),
         Some(0)
     );
-    let out = f.run(&["search", "登录"]);
+    let out = f.run(&["search", "--strategy", "metadata", "登录"]);
     assert_eq!(out.status.code(), Some(7));
     let response = value(&out);
     assert_eq!(response["data"]["items"][0]["title"], "登录服务");
@@ -2199,7 +2364,7 @@ fn multi_bundle_search_keeps_results_when_files_or_roots_fail() {
     fs::remove_dir_all(f.work.path().join("broken")).unwrap();
     for command in [
         vec!["context"],
-        vec!["search", "登录"],
+        vec!["search", "--strategy", "metadata", "登录"],
         vec!["context", "--query", "登录"],
     ] {
         let out = f.run(&command);
@@ -2217,9 +2382,16 @@ fn multi_bundle_search_keeps_results_when_files_or_roots_fail() {
         assert!(failed["checked_at"].is_null());
     }
     assert_eq!(
-        f.run(&["search", "登录", "--bundle", "broken"])
-            .status
-            .code(),
+        f.run(&[
+            "search",
+            "--strategy",
+            "metadata",
+            "登录",
+            "--bundle",
+            "broken"
+        ])
+        .status
+        .code(),
         Some(3)
     );
 }
@@ -2232,7 +2404,7 @@ fn corrupt_cache_preserves_read_search_and_browse_results() {
     for args in [
         vec!["read", "@book/services/auth"],
         vec!["browse", "@book/services"],
-        vec!["search", "登录"],
+        vec!["search", "--strategy", "metadata", "登录"],
     ] {
         let out = f.run(&args);
         assert_eq!(out.status.code(), Some(7));
@@ -2291,7 +2463,7 @@ fn metadata_warnings_are_consistent_and_do_not_reduce_coverage() {
     for args in [
         vec!["read", "@book/warning"],
         vec!["browse", "@book"],
-        vec!["search", "Warning fixture"],
+        vec!["search", "--strategy", "metadata", "Warning fixture"],
         vec!["context", "--query", "Warning fixture"],
         vec!["validate", "book"],
     ] {
@@ -2355,7 +2527,14 @@ fn metadata_warnings_coexist_with_structural_errors_and_partial_scans() {
             .any(|diagnostic| diagnostic["code"] == "INVALID_OKF"
                 && diagnostic["severity"] == "error")
     );
-    let output = f.run(&["search", "not found", "--max-scan", "1"]);
+    let output = f.run(&[
+        "search",
+        "--strategy",
+        "metadata",
+        "not found",
+        "--max-scan",
+        "1",
+    ]);
     assert_eq!(output.status.code(), Some(7));
     let response = value(&output);
     assert_eq!(response["bundles"][0]["coverage"]["metadata"], "partial");
@@ -2373,7 +2552,7 @@ fn minimal_concepts_and_unknown_extensions_remain_consumable() {
     fs::write(f.work.path().join("knowledge/minimal.md"), "---\ntype: User Defined Type\nx-extra: {anything: [1, 2]}\n---\n[future link](/not-created.md)\n").unwrap();
     for args in [
         vec!["read", "@book/minimal"],
-        vec!["search", "minimal"],
+        vec!["search", "--strategy", "metadata", "minimal"],
         vec!["validate", "book"],
     ] {
         let output = f.run(&args);
@@ -2400,7 +2579,7 @@ fn body_diagnostics_preserve_bytes_and_are_consistent_across_consumption_command
     for args in [
         vec!["read", "@book/services/note"],
         vec!["browse", "@book/services"],
-        vec!["search", "note"],
+        vec!["search", "--strategy", "metadata", "note"],
         vec!["context", "--query", "note"],
     ] {
         let output = f.run(&args);
@@ -2582,7 +2761,7 @@ fn computation_warnings_are_consistent_and_keep_contracts_consumable() {
     for args in [
         vec!["read", "@book/compute"],
         vec!["browse", "@book"],
-        vec!["search", "compute"],
+        vec!["search", "--strategy", "metadata", "compute"],
         vec!["context", "--query", "compute"],
         vec!["validate", "book"],
     ] {
@@ -2700,7 +2879,14 @@ fn oversized_cards_do_not_hide_later_results_and_have_consistent_diagnostics() {
     .unwrap();
     for args in [
         vec!["browse", "@book/services", "--budget-bytes", "2048"],
-        vec!["search", "Service", "--budget-bytes", "2048"],
+        vec![
+            "search",
+            "--strategy",
+            "metadata",
+            "Service",
+            "--budget-bytes",
+            "2048",
+        ],
         vec!["context", "--query", "Service", "--budget-bytes", "2048"],
     ] {
         let output = f.run(&args);
@@ -2748,7 +2934,7 @@ fn indexed_search_and_context_preserve_citations_offline_and_failed_sync_preserv
     let synced = value(&f.run(&["sync", "book"]));
     assert_eq!(synced["data"]["published"], true);
     let generation = synced["data"]["generation"].clone();
-    let live = value(&f.run(&["search", "每秒"]));
+    let live = value(&f.run(&["search", "--strategy", "metadata", "每秒"]));
     assert_eq!(live["page"]["returned"], 0);
     for args in [
         vec!["search", "每秒", "--bundle", "book", "--full-text"],
@@ -3180,14 +3366,32 @@ fn search_orders_before_limiting_and_matches_only_field_values() {
             "---\ntype: Note\ntitle: needle\ndescription: 'quoted \"token\" and C:\\folder'\n---\nordinary body\n").unwrap();
     }
     f.bind();
-    let small = value(&f.run(&["search", "needle", "--bundle", "book", "--limit", "1"]));
-    let all = value(&f.run(&["search", "needle", "--bundle", "book", "--limit", "10"]));
+    let small = value(&f.run(&[
+        "search",
+        "--strategy",
+        "metadata",
+        "needle",
+        "--bundle",
+        "book",
+        "--limit",
+        "1",
+    ]));
+    let all = value(&f.run(&[
+        "search",
+        "--strategy",
+        "metadata",
+        "needle",
+        "--bundle",
+        "book",
+        "--limit",
+        "10",
+    ]));
     assert_eq!(small["data"]["items"][0]["ref"], "@book/services/a");
     assert_eq!(small["data"]["items"][0], all["data"]["items"][0]);
     assert_eq!(f.run(&["sync", "book"]).status.code(), Some(0));
     for query in ["description", "unverified", "expiry", "null"] {
         for extra in [
-            vec![],
+            vec!["--strategy", "metadata"],
             vec!["--full-text"],
             vec!["--full-text", "--candidate-budget", "10000"],
         ] {
@@ -3204,7 +3408,7 @@ fn search_orders_before_limiting_and_matches_only_field_values() {
     }
     for query in ["\"token\"", "C:\\folder"] {
         for extra in [
-            vec![],
+            vec!["--strategy", "metadata"],
             vec!["--full-text"],
             vec!["--full-text", "--candidate-budget", "10000"],
         ] {

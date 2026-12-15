@@ -115,15 +115,15 @@ enum Command {
         #[command(flatten)]
         page: ReadArgs,
     },
-    /// Search metadata, strict full text, or topics with --strategy auto.
+    /// Search topics by default; use --strategy metadata for live metadata search.
     Search {
         query: String,
         #[arg(long = "bundle")]
         bundles: Vec<String>,
         #[arg(long, requires = "bundles")]
         full_text: bool,
-        /// Deterministic topic retrieval with BM25, exact-name boost and evidence.
-        #[arg(long, value_parser = ["auto"], requires = "bundles", conflicts_with_all = ["full_text", "lexical", "lexical_index", "candidate_budget", "evidence"])]
+        /// Retrieval strategy: auto (default, requires --bundle) or metadata.
+        #[arg(long, value_parser = ["auto", "metadata"], conflicts_with_all = ["full_text", "lexical", "lexical_index", "candidate_budget", "evidence"])]
         strategy: Option<String>,
         #[arg(long)]
         cursor: Option<String>,
@@ -559,6 +559,34 @@ fn argument_output_limit(args: &[OsString]) -> usize {
 
 fn run(cli: &Cli, control: &RequestControl) -> Result<Response> {
     control.check()?;
+    // Resolve the default before opening caches or indexes. Explicit legacy
+    // full-text/lexical flags retain their semantics; metadata is opt-in.
+    let topic_search = matches!(
+        &cli.command,
+        Command::Search { full_text: false, strategy, filters, .. }
+            if strategy.as_deref() != Some("metadata") && !filters.lexical
+    );
+    if let Command::Search {
+        bundles, filters, ..
+    } = &cli.command
+    {
+        if topic_search {
+            if bundles.is_empty() {
+                return Err(Error::new(
+                    "INVALID_ARGUMENT",
+                    "topic search requires --bundle; discover bundles with context or bundle list, or use --strategy metadata for live metadata search",
+                    2,
+                ));
+            }
+            if filters.evidence || filters.candidate_budget.is_some() {
+                return Err(Error::new(
+                    "INVALID_ARGUMENT",
+                    "auto search already includes evidence and lexical indexing; use --full-text with --candidate-budget, or --full-text/--lexical with --evidence",
+                    2,
+                ));
+            }
+        }
+    }
     if matches!(cli.command, Command::BuildInfo) {
         return Ok(Response::new(
             "build-info",
@@ -640,30 +668,27 @@ fn run(cli: &Cli, control: &RequestControl) -> Result<Response> {
             SqliteCache::reset(&home.join("index.sqlite"))?,
         ));
     }
-    let index_operation = matches!(
-        &cli.command,
-        Command::Sync { .. }
-            | Command::Neighbors { .. }
-            | Command::Index { .. }
-            | Command::Read { indexed: true, .. }
-            | Command::Search {
-                full_text: true,
-                ..
-            }
-            | Command::Context { content: true, .. }
-            | Command::Search {
-                strategy: Some(_),
-                ..
-            }
-            | Command::Search {
-                filters: FilterArgs { lexical: true, .. },
-                ..
-            }
-            | Command::Context {
-                filters: FilterArgs { lexical: true, .. },
-                ..
-            }
-    );
+    let index_operation = topic_search
+        || matches!(
+            &cli.command,
+            Command::Sync { .. }
+                | Command::Neighbors { .. }
+                | Command::Index { .. }
+                | Command::Read { indexed: true, .. }
+                | Command::Search {
+                    full_text: true,
+                    ..
+                }
+                | Command::Context { content: true, .. }
+                | Command::Search {
+                    filters: FilterArgs { lexical: true, .. },
+                    ..
+                }
+                | Command::Context {
+                    filters: FilterArgs { lexical: true, .. },
+                    ..
+                }
+        );
     let cache_result = if index_operation {
         None
     } else {
@@ -1077,46 +1102,28 @@ fn run(cli: &Cli, control: &RequestControl) -> Result<Response> {
             bundles,
             page,
             full_text,
-            strategy,
             cursor,
             filters,
+            ..
         } => {
-            if strategy.is_some() {
+            if topic_search || *full_text || filters.lexical {
                 let mut options = page.options();
                 options.max_scan = page.scan.max_scan.unwrap_or(usize::MAX);
                 options.cursor = cursor.clone();
-                return app.topic_search(
-                    query,
-                    bundles,
-                    &options,
-                    &SqliteIndex::open(&home.join("content.sqlite"))?,
-                    &filters.value(),
-                );
-            }
-            if filters.evidence && !(*full_text || filters.lexical) {
-                return Err(Error::new(
-                    "INVALID_ARGUMENT",
-                    "--evidence requires --full-text or --lexical",
-                    2,
-                ));
-            }
-            if *full_text || filters.lexical {
-                let mut options = page.options();
-                options.max_scan = page.scan.max_scan.unwrap_or(usize::MAX);
-                options.cursor = cursor.clone();
-                app.indexed_search_bundles_filtered(
-                    query,
-                    bundles,
-                    &options,
-                    &SqliteIndex::open(&home.join("content.sqlite"))?,
-                    false,
-                    &filters.value(),
-                )
+                let index = SqliteIndex::open(&home.join("content.sqlite"))?;
+                let filter = filters.value();
+                if topic_search {
+                    app.topic_search(query, bundles, &options, &index, &filter)
+                } else {
+                    app.indexed_search_bundles_filtered(
+                        query, bundles, &options, &index, false, &filter,
+                    )
+                }
             } else {
                 if cursor.is_some() {
                     return Err(Error::new(
                         "INVALID_ARGUMENT",
-                        "search cursors require --full-text or --lexical",
+                        "metadata search does not support cursors; use auto, --full-text or --lexical with --bundle",
                         2,
                     ));
                 }

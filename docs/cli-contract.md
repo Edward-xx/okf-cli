@@ -19,7 +19,8 @@
 | `context --query QUERY [--bundle NAME]` | 返回元数据候选与原文读取入口 |
 | `browse REF` | 展开一层目录 |
 | `read REF [--raw]` | 返回原始 UTF-8 文件的一个分页 |
-| `search QUERY [--bundle NAME]` | 检索 ID、标题、摘要、标签和类型 |
+| `search QUERY --bundle NAME` | 默认 auto 主题检索，联合元数据与正文、名称加权及证据补全 |
+| `search QUERY --strategy metadata [--bundle NAME]` | 实时检索 ID、标题、摘要、标签和类型，无需正文索引 |
 | `status [NAME]` | 查看已观测元数据的缓存统计 |
 | `validate NAME` | 检查知识包中的概念与保留文件 |
 | `sync NAME` | 完整扫描后事务发布正文索引 |
@@ -38,7 +39,7 @@
 
 `skill install PATH` 创建 `PATH/SKILL.md` 和 `PATH/references/cli-workflows.md`，写入二进制内嵌内容；`PATH` 不决定 Skill 名称。当前源码内嵌 `name: okf-cli`，示例为 `okf skill install .agents/skills/okf-cli`。安装不打开绑定配置或数据库，不迁移旧目录；任一目标文件已存在时返回退出码 5 并保留原内容。已发布版本与当前源码的名称差异见 [Skill 更名与升级](releases.md#skill-更名与升级)。
 
-概览与元数据检索的 `--bundle` 可重复使用，未指定时选择已绑定的全部知识包。全文检索和正文上下文要求至少一个 `--bundle`，重复别名只查询一次。同名项目与用户知识包绑定必须通过 `--scope` 区分。`context` 和 `search` 没有知识包时返回 `NO_BUNDLES`，不会自动扫描当前目录寻找知识包。
+概览与显式元数据检索（`search --strategy metadata` 或 `context --query`）的 `--bundle` 可重复使用，未指定时选择已绑定的全部知识包。默认 auto 搜索、全文检索和正文上下文要求至少一个 `--bundle`，重复别名只查询一次。auto 未指定包时返回 `INVALID_ARGUMENT` 并提示先发现范围或显式选择 metadata。同名项目与用户知识包绑定必须通过 `--scope` 区分。概览或元数据检索没有知识包时返回 `NO_BUNDLES`，不会自动扫描当前目录寻找知识包。
 
 别名长度为 1–64 个 ASCII 字符，只能包含字母、数字、`-` 和 `_`。存储类型支持 `fs` 与 `git`，其他类型返回 `UNSUPPORTED_CAPABILITY`。
 
@@ -62,10 +63,21 @@
 
 ```sh
 okf context --format json
-okf search "令牌过期后如何恢复登录" --strategy auto --bundle handbook --format json
+okf search "令牌过期后如何恢复登录" --bundle handbook --format json
 ```
 
-先根据已披露包描述选范围。`auto` 首版仅代表 `topic-v1` 确定性流水线，不调用模型分类、不生成答案、不自动同步或刷新。必须指定至少一个 `--bundle`；与 `--full-text`、`--lexical`、`--lexical-index`、`--candidate-budget`、`--evidence` 互斥。旧命令默认值与匹配语义不变。
+先根据已披露包描述选范围。重新发布的 v0.6.0 搜索模式如下；原发行包的差异见 [检索默认值迁移](releases.md#060-重新发布检索默认值迁移)。
+
+| 选择方式 | 检索行为 | 范围与索引要求 |
+| --- | --- | --- |
+| 不加模式选项，或 `--strategy auto` | `topic-v1`：BM25、名称加权、持久化词法索引及证据补全 | 必须指定 `--bundle`，需要同步索引 |
+| `--strategy metadata` | 实时字段检索，全部查询词严格匹配；精确 `*` 列出卡片 | 无需正文索引，省略 `--bundle` 时查询所有可见绑定 |
+| `--full-text` | 同步索引的元数据与正文，全部查询词严格匹配 | 必须指定 `--bundle`，需要同步索引 |
+| `--lexical` | 同步索引的 BM25 部分词项匹配 | 必须指定 `--bundle`，需要同步索引 |
+
+`--strategy` 不能与 `--full-text`、`--lexical`、`--lexical-index`、`--candidate-budget` 或 `--evidence` 混用。省略策略时，`--full-text` 或 `--lexical` 显式选择对应模式；auto 已包含词法索引与证据补全，无需额外标志。`context` 默认仍返回概览，`context --query` 默认仍检索元数据。
+
+auto 不调用模型、不生成答案，也不自动同步或刷新。缺失正文索引明确报告 `INDEX_MISSING`，不静默退回元数据；词法派生数据缺失时的扫描回退见下文。
 
 流水线复用 `bm25-v1` 的部分词项召回和扫描范围：ID、标题、描述、类型、标签整体权重 3，正文权重 1；完整 ID 或标题与去首尾空白后的查询忽略大小写相等时，分数乘以 2，其他候选仍然保留。最多 64 个不同词项，超出时拆分问题。首版不增加标题／标签独立词频存储，也不推断同义词或跨语言语义。
 
@@ -210,7 +222,7 @@ fetch 后根据主仓库 `.gitmodules` 和 gitlink 获取直接子模块对象�
 
 ### 自然语言词法检索
 
-对已同步知识包使用 `okf search "如何刷新令牌" --bundle book --lexical --format json`，或 `okf context --query "如何刷新令牌" --bundle book --lexical --format json`。`--lexical` 隐含正文索引模式；后者要求 `--query` 并返回较大上下文。没有索引时返回 `INDEX_MISSING`，不会隐式同步、访问模型或切换数据源。默认命令及 `--full-text` 仍保持严格子串匹配。
+对已同步知识包使用 `okf search "如何刷新令牌" --bundle book --lexical --format json`，或 `okf context --query "如何刷新令牌" --bundle book --lexical --format json`。`--lexical` 隐含正文索引模式；后者要求 `--query` 并返回较大上下文。没有索引时返回 `INDEX_MISSING`，不会隐式同步、访问模型或切换数据源。显式 `--strategy metadata`、`--full-text` 及默认 `context --query` 仍保持严格子串匹配；默认 search 使用 auto 主题策略。
 
 词法模式按字母数字词、标识符分隔符和小写到大写边界拆分并转小写；连续中日韩字符采用重叠二元组，单字符串保留单字符。不是字典分词，不做词干、同义词或跨语言转换。查询最多 64 个去重词项；没有可检索字符或超出上限时返回参数错误。命中任一词项即可进入候选，以 BM25（k1=1.2、b=0.75）排序；元数据词频及长度权重为 3，正文为 1，同分按引用排序。
 
@@ -248,7 +260,7 @@ fetch 后根据主仓库 `.gitmodules` 和 gitlink 获取直接子模块对象�
 
 ### 严格匹配与公共筛选
 
-实时元数据检索的精确查询 `*`（命令行需引号，如 `search '*' --bundle book`）列出所选范围内符合筛选条件的元数据卡片，不要求文本词匹配。它仍受扫描、结果数量、披露与时间预算限制；不是正文搜索，也不支持 `foo*` 等通配表达式。索引全文模式不采用此特殊含义。清单截断时仍须保留覆盖限制，不能据此断言正文没有信息。
+实时元数据检索的精确查询 `*`（命令行需引号，如 `search '*' --strategy metadata --bundle book`）列出所选范围内符合筛选条件的元数据卡片，不要求文本词匹配。它仍受扫描、结果数量、披露与时间预算限制；不是正文搜索，也不支持 `foo*` 等通配表达式。索引全文模式不采用此特殊含义。清单截断时仍须保留覆盖限制，不能据此断言正文没有信息。
 
 `search` 和 `context --query` 支持单个 `--dir PATH`，表示各所选知识包内相同的相对目录及其全部子目录。允许一个末尾 `/`，拒绝空值、绝对路径、反斜杠及 `.`、`..` 路径段；查询包根时省略该选项。路径区分大小写，`services` 不包含 `services-old`，`%` 和 `_` 按字面匹配。
 

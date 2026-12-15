@@ -55,6 +55,8 @@ with tempfile.TemporaryDirectory(prefix='okf-eval-') as temporary:
             command = ['context', '--query', task['query'], '--content'] if mode == 'context' else ['search', task['query']]
             if mode == 'full_text':
                 command += ['--full-text']
+            elif mode != 'context':
+                command += ['--strategy', 'metadata']
             response, elapsed, peak = run(*command, '--bundle', 'eval', '--limit', '5', '--budget-bytes', '16384', '--max-scan', '100000', '--timeout-ms', '120000')
             items = response['data']['items']
             paths = {item['id'] + '.md' for item in items}

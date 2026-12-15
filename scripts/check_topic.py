@@ -77,7 +77,13 @@ with tempfile.TemporaryDirectory(prefix='okf-topic-') as temporary:
             rejected(lambda: command(call | {'search_mode': 'metadata'}, arm, packet, task, 16384, trace))
     # Metadata/strict selection is a new permission, never added to old arms.
     for mode in ('metadata', 'strict', 'lexical'):
-        run(command(call | {'search_mode': mode}, 'topic-agent-select', packet, task, 16384, trace))
+        args = command(call | {'search_mode': mode}, 'topic-agent-select', packet, task, 16384, trace)
+        if mode == 'metadata':
+            assert args[args.index('--strategy') + 1] == 'metadata'
+        else:
+            assert '--strategy' not in args
+        response, _ = run(args)
+        assert response['data'].get('retrieval_strategy') != 'topic-v1'
         rejected(lambda: command(call | {'search_mode': mode}, 'lexical-guided', packet, task, 16384, trace))
     caps = tool_capabilities('topic-agent-select', trace)
     assert 'Every search must set search_mode' in search_mode_instruction(caps)

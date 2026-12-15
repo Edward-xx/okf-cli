@@ -21,13 +21,12 @@ okf --help
 
 ## 快速使用
 
-在仓库根目录绑定示例知识包，然后查看概览、展开目录、检索并读取原文：
+以下示例面向重新发布的 v0.6.0；原发行包的用法差异见 [检索默认值迁移](docs/releases.md#060-重新发布检索默认值迁移)。在仓库根目录绑定示例知识包，然后查看概览和原文：
 
 ```sh
 okf bundle add handbook --path ./examples/knowledge --scope project
 okf context --bundle handbook --format json
 okf browse '@handbook/services' --format json
-okf search "认证" --bundle handbook --format json
 okf read '@handbook/services/auth' --format json
 ```
 
@@ -35,18 +34,12 @@ okf read '@handbook/services/auth' --format json
 
 ```sh
 okf sync handbook
-okf search "如何处理认证失败" --bundle handbook --strategy auto --format json
+okf search "如何处理认证失败" --bundle handbook --format json
 ```
 
-`--strategy auto` 联合检索元数据和正文，包含名称加权、持久化词法索引回退及预算内证据补全。它不调用模型、不自动同步；响应披露策略与恢复状态。类型和标签筛选应有明确依据，片段不足时按 generation 读取原文。
+`search` 默认使用 auto，联合元数据与正文、名称加权及证据补全。它要求指定知识包，缺失索引时明确报告，不自动同步或切换数据源。响应中的覆盖范围和原文证据用于判断是否需要补读。
 
-默认元数据搜索、`--full-text` 和 `--lexical` 保持原语义。auto 不能与这些模式选项或 `--lexical-index`、`--evidence`、`--candidate-budget` 同用；参数和分页规则见 [主题检索](docs/cli-contract.md#统一主题检索)。
-
-使用显式 `--lexical`／`--full-text` 搜索或索引正文上下文时，可增加 `--evidence` 补充其他段落、引用脚注和声明来源。auto 已包含证据补全，无须再加此参数。补充原文分别定位并共用输出预算，详见 [证据披露](docs/cli-contract.md#原文片段与证据补全)。
-
-显式 `--lexical` 查询默认扫描原文，可增加 `--lexical-index` 使用持久化词项索引；auto 已启用此路径。旧库或失效派生数据回退扫描，评分和范围不变，详见 [词法检索契约](docs/cli-contract.md#自然语言词法检索)。
-
-需要关联定义、依据或替代概念时，可用 `okf context --query "问题" --bundle handbook --lexical --relations`。它从本页结果显式扩展出向一跳，在剩余预算内独立披露关联原文和关系证据；不会替换旧结果或把引用解释为事实支持，详见 [关系扩展契约](docs/cli-contract.md#关系导航与扩展检查)。
+只查已知字段或尚无索引时，可显式使用 `okf search "认证" --strategy metadata --bundle handbook --format json`。模式选择、参数互斥和分页规则见 [CLI 契约](docs/cli-contract.md#统一主题检索)；较大正文上下文和关系补全见 [关系扩展](docs/cli-contract.md#关系导航与扩展检查)。
 
 检查知识包格式：
 

@@ -39,7 +39,7 @@ with tempfile.TemporaryDirectory(prefix='okf-scope-') as temporary:
     (other / 'services/extra.md').write_text('---\ntype: Note\ntitle: needle\n---\nneedle\n', encoding='utf-8')
     call('bundle', 'add', 'other', '--path', str(other))
     call('sync', 'other')
-    for mode in (['search', 'needle'], ['context', '--query', 'needle'],
+    for mode in (['search', '--strategy', 'metadata', 'needle'], ['context', '--query', 'needle'],
                  ['search', 'needle', '--full-text'], ['context', '--query', 'needle', '--content']):
         response = call(*mode, '--bundle', 'book', '--dir', 'services/')
         assert response['data']['directory'] == 'services'

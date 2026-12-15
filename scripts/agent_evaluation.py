@@ -311,7 +311,6 @@ def command(call, arm, packet, task, remaining, trace=()):
             raise ValueError('query must be nonempty and not an option')
         if not isinstance(selected, list) or not selected or not all(isinstance(b, str) and b in bundles for b in selected):
             raise ValueError('search requires registered bundles')
-        args = ['context', '--query', query, '--content'] if indexed else ['search', query]
         if topic:
             args = ['search', query]
             if arm == 'topic-auto':
@@ -320,6 +319,10 @@ def command(call, arm, packet, task, remaining, trace=()):
                 args += ['--lexical', '--lexical-index', '--evidence']
             elif call.get('search_mode') == 'strict':
                 args += ['--full-text', '--evidence']
+            else:
+                args += ['--strategy', 'metadata']
+        else:
+            args = ['context', '--query', query, '--content'] if indexed else ['search', query, '--strategy', 'metadata']
         if 'cursor' in call:
             if not indexed or not isinstance(call['cursor'], str) or not call['cursor'] or call['cursor'].startswith('-'):
                 raise ValueError('search cursor requires indexed retrieval and a nonempty token')
