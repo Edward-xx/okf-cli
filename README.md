@@ -21,7 +21,7 @@ okf --help
 
 ## 快速使用
 
-以下示例面向重新发布的 v0.6.0；原发行包的用法差异见 [检索默认值迁移](docs/releases.md#060-重新发布检索默认值迁移)。在仓库根目录绑定示例知识包，然后查看概览和原文：
+以下示例面向 v0.6.0；升级用法见 [检索默认值迁移](docs/releases.md#检索默认值迁移)。在仓库根目录绑定示例知识包，然后查看概览和原文：
 
 ```sh
 okf bundle add handbook --path ./examples/knowledge --scope project

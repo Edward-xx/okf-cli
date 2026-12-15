@@ -24,7 +24,7 @@ Resolve an absolute path and keep the working directory in the user's project so
 
 Below, `okf` means the resolved executable. Use `--format json` for business commands and `okf <command> --help` before unfamiliar options.
 
-Check `okf search --help` for supported strategies. The republished v0.6.0 defaults to auto; examples keep explicit `--strategy auto` for compatibility with the original v0.6.0 binaries. Use `build-info` source commits to distinguish same-version builds. If auto is unavailable, use `--lexical` for topic questions. For metadata queries, use `--strategy metadata` when supported; older binaries use bare search.
+Check `okf search --help` for supported strategies. v0.6.0 defaults to auto; examples use explicit `--strategy auto` to make the retrieval mode clear. If auto is unavailable, use `--lexical` for topic questions. For metadata queries, use `--strategy metadata` when supported; older binaries use bare search.
 
 ## Find and read evidence
 
